@@ -66,6 +66,7 @@ kotlin {
         iosTarget.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
+            binaryOption("bundleId", "com.maxrave.simpmusic.ComposeApp")
             linkerOpts.add("-lsqlite3")
         }
     }
