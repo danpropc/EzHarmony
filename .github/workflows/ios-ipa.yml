@@ -53,6 +53,14 @@ jobs:
           distribution: 'microsoft'
           cache: 'gradle'
 
+      - name: Cache Kotlin/Native toolchain (~/.konan)
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            konan-${{ runner.os }}-
+
       - name: Configure local.properties & Gradle environment
         env:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
