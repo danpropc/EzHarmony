@@ -94,6 +94,7 @@ jobs:
             :composeApp:linkReleaseFrameworkIosArm64 \
             :composeApp:assembleIosArm64MainResources \
             --no-configuration-cache
+          ./gradlew --stop
 
       - name: Build, package & verify unsigned SimpMusic-iOS.ipa
         run: ./scripts/build-ios-ipa.sh dist/SimpMusic-iOS.ipa
