@@ -67,7 +67,11 @@ kotlin {
             baseName = "ComposeApp"
             isStatic = true
             binaryOption("bundleId", "com.maxrave.simpmusic.ComposeApp")
-            freeCompilerArgs += listOf("-Xdisable-phases=DevirtualizationAnalysis,Devirtualization")
+            freeCompilerArgs +=
+                listOf(
+                    "-Xdisable-phases=DevirtualizationAnalysis,Devirtualization,EscapeAnalysis",
+                    "-Xllvm-lto-passes=default<O1>",
+                )
             linkerOpts.add("-lsqlite3")
         }
     }
