@@ -71,6 +71,7 @@ import platform.AVFoundation.defaultRate
 import platform.AVFoundation.duration
 import platform.AVFoundation.loadedTimeRanges
 import platform.AVFoundation.pause
+import platform.AVFoundation.play
 import platform.AVFoundation.playImmediatelyAtRate
 import platform.AVFoundation.presentationSize
 import platform.AVFoundation.rate
@@ -284,6 +285,16 @@ class IosAvMediaPlayer(
         deck.volume = effectiveActiveVolume()
     }
 
+    private fun startDeckPlayback(deck: AVQueuePlayer) {
+        IosMediaSessionManager.shared.ensureAudioSessionActive()
+        val speed = internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f)
+        deck.defaultRate = speed
+        deck.play()
+        if (speed != 1.0f) {
+            deck.rate = speed
+        }
+    }
+
     private fun effectiveBaseVolume(): Float = (internalUserVolume.coerceIn(0f, 1f) * internalSleepFadeFactor.coerceIn(0f, 1f))
 
     private fun effectiveActiveVolume(): Float = (effectiveBaseVolume() * activeDeckFadeGain).coerceIn(0f, 1f)
@@ -340,9 +351,10 @@ class IosAvMediaPlayer(
                     if (snapshotPlaybackState == PlayerConstants.STATE_BUFFERING) {
                         updatePlaybackState(PlayerConstants.STATE_READY)
                         notifyListeners { onIsLoadingChanged(false) }
-                        if (internalPlayWhenReady && deck.timeControlStatus() != AVPlayerTimeControlStatusPlaying) {
-                            IosMediaSessionManager.shared.ensureAudioSessionActive()
-                            deck.playImmediatelyAtRate(internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f))
+                        if (internalPlayWhenReady && deck.timeControlStatus() != AVPlayerTimeControlStatusPlaying &&
+                            deck.timeControlStatus() != AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
+                        ) {
+                            startDeckPlayback(deck)
                         }
                     }
                 }
@@ -773,13 +785,11 @@ class IosAvMediaPlayer(
                         val target = CMTimeMake(startPositionMs, 1000)
                         activeDeck.seekToTime(target, toleranceBefore = zero, toleranceAfter = zero) { _ ->
                             if (internalPlayWhenReady) {
-                                IosMediaSessionManager.shared.ensureAudioSessionActive()
-                                activeDeck.playImmediatelyAtRate(internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f))
+                                startDeckPlayback(activeDeck)
                             }
                         }
                     } else if (internalPlayWhenReady) {
-                        IosMediaSessionManager.shared.ensureAudioSessionActive()
-                        activeDeck.playImmediatelyAtRate(internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f))
+                        startDeckPlayback(activeDeck)
                     }
                 }
 
@@ -821,7 +831,15 @@ class IosAvMediaPlayer(
             if (resolved.isLocalFile) {
                 NSURL.fileURLWithPath(resolved.url)
             } else {
-                NSURL.URLWithString(sanitizeUrlForAvPlayer(resolved.url))
+                val cleaned = sanitizeUrlForAvPlayer(resolved.url)
+                NSURL.URLWithString(cleaned)
+                    ?: NSURL.URLWithString(
+                        cleaned
+                            .replace(" ", "%20")
+                            .replace("|", "%7C")
+                            .replace("[", "%5B")
+                            .replace("]", "%5D"),
+                    )
                     ?: NSURL.fileURLWithPath(resolved.url)
             }
         val options = mapOf<Any?, Any?>(AVURLAssetPreferPreciseDurationAndTimingKey to !resolved.isLive)
@@ -986,7 +1004,7 @@ class IosAvMediaPlayer(
             seekTo(0L)
         }
         runOnMain {
-            activeDeck.playImmediatelyAtRate(internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f))
+            startDeckPlayback(activeDeck)
         }
     }
 

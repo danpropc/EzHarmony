@@ -108,6 +108,7 @@ class Ytmusic {
         }
     private var httpClient = createClient()
     private var downloadClient: HttpClient? = null
+    private var probeClient: HttpClient? = null
 
     private fun getDownloadClient(): HttpClient =
         downloadClient ?: HttpClient(getEngine()) {
@@ -116,9 +117,31 @@ class Ytmusic {
                 checkHttpMethod = false
                 allowHttpsDowngrade = true
             }
+            if (this@Ytmusic.proxy != null) {
+                engine {
+                    proxy = this@Ytmusic.proxy
+                }
+            }
             // Disable logging for download - significantly improves performance
             // Note: Don't install Logging plugin for download client
         }.also { downloadClient = it }
+
+    private fun getProbeClient(): HttpClient =
+        probeClient ?: HttpClient(getEngine()) {
+            expectSuccess = false
+            install(HttpRedirect) {
+                checkHttpMethod = false
+                allowHttpsDowngrade = true
+            }
+            install(ContentNegotiation) {
+                json(normalJson)
+            }
+            if (this@Ytmusic.proxy != null) {
+                engine {
+                    proxy = this@Ytmusic.proxy
+                }
+            }
+        }.also { probeClient = it }
 
     var cookiePath: Path? = null
 
@@ -128,6 +151,9 @@ class Ytmusic {
             hl = getLanguage(),
         )
     var visitorData: String? = null
+        set(value) {
+            field = value?.takeIf { it.isNotBlank() }
+        }
     var dataSyncId: String? = null
     private var poTokenChallengeRequestKey = "O43z0dpjhgX20SCx4KAo"
     var cookie: String? = null
@@ -159,6 +185,10 @@ class Ytmusic {
             field = value
             httpClient.close()
             httpClient = createClient()
+            downloadClient?.close()
+            downloadClient = null
+            probeClient?.close()
+            probeClient = null
         }
 
     private val extractor = Extractor()
@@ -241,6 +271,9 @@ class Ytmusic {
             append("X-YouTube-Client-Name", "${client.xClientName ?: 1}")
             append("X-YouTube-Client-Version", client.clientVersion)
             append("X-Goog-Authuser", authUser.toString())
+            this@Ytmusic.visitorData?.takeIf { it.isNotBlank() }?.let {
+                append("X-Goog-Visitor-Id", it)
+            }
             pageId?.let {
                 append("X-Goog-Pageid", it)
             }
@@ -947,7 +980,25 @@ class Ytmusic {
         )
     }
 
-    suspend fun getSwJsData() = httpClient.get("https://music.youtube.com/sw.js_data")
+    suspend fun getSwJsData() =
+        getProbeClient().get("https://music.youtube.com/sw.js_data") {
+            userAgent(WEB_REMIX.userAgent)
+        }
+
+    suspend fun fetchInnertubeVisitorId(client: YouTubeClient = WEB_REMIX) =
+        getProbeClient().post("https://www.youtube.com/youtubei/v1/visitor_id") {
+            contentType(ContentType.Application.Json)
+            userAgent(client.userAgent)
+            header("X-Goog-Api-Format-Version", "2")
+            header("X-YouTube-Client-Name", "${client.xClientName ?: 67}")
+            header("X-YouTube-Client-Version", client.clientVersion)
+            parameter("prettyPrint", false)
+            setBody(
+                AccountMenuBody(
+                    context = client.toContext(locale, null),
+                ),
+            )
+        }
 
     suspend fun accountMenu(
         customCookie: String? = null,
@@ -1374,14 +1425,25 @@ class Ytmusic {
         onComplete(isSuccess, lastException)
     }
 
-    suspend fun is403Url(url: String): Boolean {
-        return try {
-            return httpClient.head(url).status.value in 400..499
+    suspend fun is403Url(url: String): Boolean =
+        try {
+            val client = getProbeClient()
+            if (url.contains(".m3u8")) {
+                client.prepareRequest(url).execute { response ->
+                    response.status.value !in 200..299
+                }
+            } else {
+                client
+                    .prepareRequest(url) {
+                        header(HttpHeaders.Range, "bytes=0-0")
+                    }.execute { response ->
+                        response.status.value !in 200..299
+                    }
+            }
         } catch (e: Exception) {
             e.printStackTrace()
             true
         }
-    }
 
     suspend fun getTidalOAuthToken() =
         httpClient.submitForm(

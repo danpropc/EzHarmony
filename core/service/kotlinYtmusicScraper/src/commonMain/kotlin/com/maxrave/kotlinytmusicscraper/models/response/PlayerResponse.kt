@@ -29,43 +29,43 @@ data class PlayerResponse(
 
     @Serializable
     data class PlayerConfig(
-        val audioConfig: AudioConfig,
+        val audioConfig: AudioConfig? = null,
     ) {
         @Serializable
         data class AudioConfig(
-            val loudnessDb: Double?,
-            val perceptualLoudnessDb: Double?,
+            val loudnessDb: Double? = null,
+            val perceptualLoudnessDb: Double? = null,
         )
     }
 
     @Serializable
     data class StreamingData(
-        val hlsManifestUrl: String?,
-        val formats: List<Format>?,
-        val adaptiveFormats: List<Format>,
-        val expiresInSeconds: Int,
+        val hlsManifestUrl: String? = null,
+        val formats: List<Format>? = null,
+        val adaptiveFormats: List<Format> = emptyList(),
+        val expiresInSeconds: Int = 0,
         val serverAbrStreamingUrl: String? = null,
     ) {
         @Serializable
         data class Format(
             val itag: Int,
-            val url: String?,
-            val mimeType: String,
-            val bitrate: Int,
-            val width: Int?,
-            val height: Int?,
-            val contentLength: Long?,
-            val quality: String,
-            val fps: Int?,
-            val qualityLabel: String?,
-            val averageBitrate: Int?,
-            val audioQuality: String?,
-            val approxDurationMs: String?,
-            val audioSampleRate: Int?,
-            val audioChannels: Int?,
-            val loudnessDb: Double?,
-            val lastModified: Long?,
-            val signatureCipher: String?,
+            val url: String? = null,
+            val mimeType: String = "",
+            val bitrate: Int = 0,
+            val width: Int? = null,
+            val height: Int? = null,
+            val contentLength: Long? = null,
+            val quality: String = "",
+            val fps: Int? = null,
+            val qualityLabel: String? = null,
+            val averageBitrate: Int? = null,
+            val audioQuality: String? = null,
+            val approxDurationMs: String? = null,
+            val audioSampleRate: Int? = null,
+            val audioChannels: Int? = null,
+            val loudnessDb: Double? = null,
+            val lastModified: Long? = null,
+            val signatureCipher: String? = null,
         ) {
             val isAudio: Boolean
                 get() = width == null
