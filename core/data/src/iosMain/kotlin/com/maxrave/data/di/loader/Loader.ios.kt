@@ -2,9 +2,12 @@ package com.maxrave.data.di.loader
 
 import com.maxrave.common.Config.SERVICE_SCOPE
 import com.maxrave.data.mediaservice.ios.IosAvMediaPlayer
+import com.maxrave.domain.data.model.librarysync.LibrarySyncState
+import com.maxrave.domain.data.model.librarysync.PendingSettings
 import com.maxrave.domain.mediaservice.handler.DownloadHandler
 import com.maxrave.domain.mediaservice.player.MediaPlayerInterface
 import com.maxrave.domain.repository.CacheRepository
+import com.maxrave.domain.repository.LibrarySyncRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,5 +70,29 @@ actual fun loadMediaService() {
     loadKoinModules(iosMediaModule)
 }
 
+/**
+ * iOS takes no part in login / library sync, but SettingsViewModel (behind both the Settings and the
+ * Log in screens) injects [LibrarySyncRepository]. Without a binding Koin throws
+ * NoDefinitionFoundException the moment either screen opens, which terminates the app on iOS.
+ * An always-unpaired, inert repository keeps those screens working and the sync rows harmless.
+ */
 actual fun loadLoginSyncModule() {
+    loadKoinModules(
+        module {
+            single<LibrarySyncRepository> { UnsupportedLibrarySyncRepository }
+        },
+    )
+}
+
+private object UnsupportedLibrarySyncRepository : LibrarySyncRepository {
+    override val state: StateFlow<LibrarySyncState> = MutableStateFlow(LibrarySyncState())
+    override val pendingSettings: StateFlow<PendingSettings?> = MutableStateFlow(null)
+
+    override suspend fun syncNow() {}
+
+    override suspend fun unpairAll() {}
+
+    override suspend fun applyPendingSettings() {}
+
+    override suspend fun dismissPendingSettings() {}
 }

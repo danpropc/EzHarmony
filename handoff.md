@@ -112,8 +112,8 @@ Các tính năng cốt lõi (UI Compose, DB Room, DataStore, Ktor Darwin, trích
 1. **Tải nhạc Offline thực tế trên iOS (`DownloadHandler` & `CacheRepository`)**:
    - Hiện tại `Loader.ios.kt` đang gắn bản no-op cho `DownloadHandler` và `CacheRepository` (trong khi `IosAvMediaPlayer.kt` đã viết sẵn nhánh ưu tiên đọc đường dẫn file cục bộ từ `songRepository.getDownloadedVideoIdListFromListVideoIdAsFlow` / `downloadPath`).
    - Có thể triển khai `IosDownloadHandlerImpl` tải file MP4/M4A qua `ktor-client-darwin` lưu vào `NSDocumentDirectory/downloads/<videoId>.m4a` và cập nhật trạng thái vào Room DB để nghe offline hoàn toàn.
-2. **Đăng nhập YouTube Music / Spotify / Discord bằng `WKWebView` trên iOS**:
-   - Kiểm tra & hoàn thiện `composeApp/src/iosMain/kotlin/com/maxrave/simpmusic/expect/ui/Cookies.ios.kt` (`UIKitView` bọc `WKWebView` trích xuất cookie từ `WKHTTPCookieStore`) để người dùng đăng nhập tài khoản YouTube Music / Discord ngay trong ứng dụng iOS.
+2. **Đăng nhập YouTube Music / Spotify / Discord bằng `WKWebView` trên iOS** *(đã triển khai)*:
+   - `Cookies.ios.kt` đã bọc `WKWebView` qua `UIKitView` (User-Agent Safari, snapshot cookie từ `WKHTTPCookieStore` gồm cả HttpOnly cho YouTube Music / Spotify, script trích xuất token cho Discord) và liên kết `-framework WebKit` trong `project.pbxproj`; `Loader.ios.kt` đã đăng ký `LibrarySyncRepository` no-op để mở màn Cài đặt và Đăng nhập không bị lỗi Koin.
 3. **Picture-in-Picture (PiP) cho Video nhạc trên iOS**:
    - Tích hợp `AVPictureInPictureController(playerLayer:)` vào `MediaPlayerView.ios.kt` khi `shouldPip == true`.
 4. **Nhận diện bài hát xung quanh trên iOS (`SongRecognition.ios.kt`)**:
