@@ -1454,6 +1454,11 @@ class YouTube {
         url: String,
     ): PlayerResponse.StreamingData.Format? {
         val clen = contentLengthOf(url)
+        when (itag) {
+            235 -> return PlayerResponse.StreamingData.Format(itag = 235, url = url, mimeType = "audio/mp4; codecs=\"mp4a.40.2\"", bitrate = 256000, contentLength = 0L, audioSampleRate = 44100, audioChannels = 2)
+            234 -> return PlayerResponse.StreamingData.Format(itag = 234, url = url, mimeType = "audio/mp4; codecs=\"mp4a.40.2\"", bitrate = 128000, contentLength = 0L, audioSampleRate = 44100, audioChannels = 2)
+            233 -> return PlayerResponse.StreamingData.Format(itag = 233, url = url, mimeType = "audio/mp4; codecs=\"mp4a.40.5\"", bitrate = 48000, contentLength = 0L, audioSampleRate = 22050, audioChannels = 2)
+        }
         if (isManifestUrl(url) || itag == 96) {
             return PlayerResponse.StreamingData.Format(
                 itag = itag,
@@ -1577,9 +1582,11 @@ class YouTube {
         listUrlSig.forEach {
             Logger.d(TAG, "YouTube NewPipe URL $it")
         }
-        val preferredProbeItags = setOf(140, 141, 139, 251, 250, 249, 18, 22, 96)
+        val preferredProbeItags = listOf(234, 235, 233, 96, 18, 22, 140, 141, 139, 251, 250, 249)
         val probeUrl =
-            allResolvedPairs.firstOrNull { it.first in preferredProbeItags }?.second
+            preferredProbeItags.firstNotNullOfOrNull { target ->
+                allResolvedPairs.firstOrNull { it.first == target }?.second
+            }
                 ?: listUrlSig.randomOrNull()
                 ?: return null
         if (!is403Url(probeUrl)) {

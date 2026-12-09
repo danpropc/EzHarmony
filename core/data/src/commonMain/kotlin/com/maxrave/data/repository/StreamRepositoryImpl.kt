@@ -165,9 +165,10 @@ internal class StreamRepositoryImpl(
                     val avFoundation = preferAvFoundationFormats()
                     val videoFormat =
                         if (avFoundation) {
-                            formatList.find { it.url != null && youTube.isManifestUrl(it.url!!) }
-                                ?: formatList.find { it.itag == 22 }
-                                ?: formatList.find { it.itag == ITAG.MUXED_360P }
+                            formatList.find { !it.isAudio && it.url != null && youTube.isManifestUrl(it.url!!) }
+                                ?: formatList.find { it.itag == 96 && !it.url.isNullOrEmpty() }
+                                ?: formatList.find { it.itag == 22 && !it.url.isNullOrEmpty() }
+                                ?: formatList.find { it.itag == ITAG.MUXED_360P && !it.url.isNullOrEmpty() }
                                 ?: formatList.find { !it.isAudio && it.mimeType.startsWith("video/mp4") && !it.url.isNullOrEmpty() }
                         } else {
                             formatList.find { it.itag == videoItag }
@@ -178,14 +179,25 @@ internal class StreamRepositoryImpl(
                     val audioTwinItag = ITAG.highQualityTwinOf(itag)
                     val audioFormat =
                         if (avFoundation) {
-                            val targetMp4Itag =
-                                when (itag) {
-                                    ITAG.AUDIO_OPUS_LOW -> 139
-                                    ITAG.AUDIO_OPUS_MEDIUM -> 140
-                                    ITAG.AUDIO_OPUS_HIGH, ITAG.AUDIO_AAC_HIGH -> ITAG.AUDIO_AAC_HIGH
-                                    else -> 140
+                            // Apple AVPlayer cannot demux standalone YouTube adaptive MP4 (`ftypdash`
+                            // with sidx + moof/mdat, e.g. itag 140/139/141). Prefer native HLS audio
+                            // VOD playlists (ADTS-AAC 235/234/233), then master HLS (96), then
+                            // non-fragmented progressive MP4 (22/18), and only fall back to 141/140/139
+                            // if nothing AVFoundation-native is available.
+                            val preferredHlsAudioItags =
+                                if (itag == ITAG.AUDIO_OPUS_LOW) {
+                                    listOf(233, 234, 235)
+                                } else {
+                                    listOf(235, 234, 233)
                                 }
-                            formatList.find { it.itag == targetMp4Itag && !it.url.isNullOrEmpty() }
+                            preferredHlsAudioItags.firstNotNullOfOrNull { target ->
+                                formatList.find { it.itag == target && !it.url.isNullOrEmpty() }
+                            }
+                                ?: formatList.find { it.isAudio && it.url != null && youTube.isManifestUrl(it.url!!) }
+                                ?: formatList.find { it.itag == 96 && !it.url.isNullOrEmpty() }
+                                ?: formatList.find { it.url != null && youTube.isManifestUrl(it.url!!) }
+                                ?: formatList.find { it.itag == 22 && !it.url.isNullOrEmpty() }
+                                ?: formatList.find { it.itag == ITAG.MUXED_360P && !it.url.isNullOrEmpty() }
                                 ?: formatList.find { it.itag == ITAG.AUDIO_AAC_HIGH && !it.url.isNullOrEmpty() }
                                 ?: formatList.find { it.itag == 140 && !it.url.isNullOrEmpty() }
                                 ?: formatList.find { it.itag == 139 && !it.url.isNullOrEmpty() }
@@ -209,8 +221,13 @@ internal class StreamRepositoryImpl(
                                 formatList.firstOrNull {
                                     val url = it.url
                                     !url.isNullOrEmpty() &&
-                                        (it.mimeType.startsWith("audio/mp4") || it.mimeType.startsWith("video/mp4") || youTube.isManifestUrl(url))
+                                        (youTube.isManifestUrl(url) || it.itag == 22 || it.itag == ITAG.MUXED_360P)
                                 }
+                                    ?: formatList.firstOrNull {
+                                        val url = it.url
+                                        !url.isNullOrEmpty() &&
+                                            (it.mimeType.startsWith("audio/mp4") || it.mimeType.startsWith("video/mp4"))
+                                    }
                             } else {
                                 formatList.lastOrNull { it.url.isNullOrEmpty().not() }
                             }
@@ -219,7 +236,7 @@ internal class StreamRepositoryImpl(
                         format = formatList
                             .filter {
                                 val url = it.url
-                                url != null && youTube.isManifestUrl(url)
+                                !it.isAudio && url != null && youTube.isManifestUrl(url)
                             }.maxByOrNull { it.width ?: 0 } ?: formatList.find { it.itag == videoItag }
                     }
                     // One line per resolved stream and never the URL: a googlevideo URL carries the
@@ -311,7 +328,7 @@ internal class StreamRepositoryImpl(
                                 ),
                             cpn = data.first,
                             expiredTime = now().plusSeconds(response.streamingData?.expiresInSeconds?.toLong() ?: 0L),
-                            audioUrl = if (muxed) response.streamingData?.hlsManifestUrl else (format?.url ?: if (avFoundation) response.streamingData?.hlsManifestUrl else null),
+                            audioUrl = if (muxed) response.streamingData?.hlsManifestUrl else (audioFormat?.url ?: format?.url ?: if (avFoundation) response.streamingData?.hlsManifestUrl else null),
                             videoUrl = if (muxed) response.streamingData?.hlsManifestUrl else (videoFormat?.url ?: if (avFoundation) response.streamingData?.hlsManifestUrl else null),
                             bpm = tidalBpm,
                             musicKey = tidalMusicKey,

@@ -304,18 +304,21 @@ actual class Extractor {
 
     actual fun newPipePlayer(videoId: String): List<Pair<Int, String>> =
         runBlocking {
-            // If logged into YouTube Music (e.g. YT Premium 256kbps AAC itag 141), try WEB_REMIX first.
+            // Tier 1: Apple-native clients (visionOS / iOS) FIRST — even when signed in — because
+            // they return an HLS VOD manifest containing pure ADTS-AAC audio playlists (itag 234/233)
+            // that Apple's AVPlayer plays natively. Standalone adaptive MP4s (itag 140/141) use
+            // `ftypdash` (sidx + moof/mdat), which AVURLAsset cannot demux directly without HLS.
+            extractMobilePlayer(videoId, VISIONOS_CLIENT, "InnerTube · visionOS")?.let { return@runBlocking it }
+            extractMobilePlayer(videoId, IOS_MOBILE_CLIENT, "InnerTube · iOS")?.let { return@runBlocking it }
+
+            // Tier 2: Progressive MP4 (itag 18/22, non-fragmented ftypmp42) from mobile/web/TV clients.
+            extractAndroidReel(videoId, "InnerTube · AndroidReel")?.let { return@runBlocking it }
             if (!cookie.isNullOrBlank()) {
                 extractCipheredClient(videoId, WEB_REMIX_CIPHER_CLIENT, "InnerTube · WebRemix")?.let { return@runBlocking it }
             }
-
-            // Tier 1: Direct unencrypted MP4/AAC + HLS streams from native Apple/mobile clients (no JS needed).
-            extractMobilePlayer(videoId, VISIONOS_CLIENT, "InnerTube · visionOS")?.let { return@runBlocking it }
-            extractMobilePlayer(videoId, IOS_MOBILE_CLIENT, "InnerTube · iOS")?.let { return@runBlocking it }
-            extractAndroidReel(videoId, "InnerTube · AndroidReel")?.let { return@runBlocking it }
             extractMobilePlayer(videoId, ANDROID_VR_MOBILE_CLIENT, "InnerTube · AndroidVR")?.let { return@runBlocking it }
 
-            // Tier 2: TVHTML5 clients deciphered locally via FaradayCipherEngine (QuickJS) with
+            // Tier 3: TVHTML5 clients deciphered locally via FaradayCipherEngine (QuickJS) with
             // automatic fallback to api.pipepipe.dev when the local player table is stale.
             extractCipheredClient(videoId, TV_SAMSUNG_CLIENT, "InnerTube · TVSamsung")?.let { return@runBlocking it }
             extractCipheredClient(videoId, TV_SIMPLY_CLIENT, "InnerTube · TVSimply")?.let { return@runBlocking it }
@@ -950,30 +953,107 @@ actual class Extractor {
 
     private fun hasUsableIosStream(pairs: List<Pair<Int, String>>): Boolean {
         val itags = pairs.map { it.first }.toSet()
-        // 141 = 256k AAC, 140 = 128k AAC, 139 = 48k HE-AAC, 18/22 = muxed MP4, 96 = HLS
-        return itags.any { it == 140 || it == 141 || it == 139 || it == 18 || it == 22 || it == 96 }
+        // Apple AVPlayer natively plays HLS VOD audio/video (235/234/233/96) and non-fragmented
+        // progressive MP4 (22/18). Standalone adaptive MP4s (141/140/139) are `ftypdash` fMP4.
+        return itags.any { it == 235 || it == 234 || it == 233 || it == 96 || it == 22 || it == 18 }
     }
+
+    private fun parseHlsAudioPlaylists(masterManifestText: String): List<Pair<Int, String>> {
+        data class AudioVariant(
+            val groupId: Int,
+            val uri: String,
+            val rank: Int,
+        )
+
+        val candidates = mutableListOf<AudioVariant>()
+        val uriRegex = Regex("""URI="([^"]+)"""")
+        val groupRegex = Regex("""GROUP-ID="(\d+)"""")
+        val nameRegex = Regex("""NAME="([^"]+)"""")
+        val contentIdRegex = Regex("""YT-EXT-AUDIO-CONTENT-ID="([^"]+)"""")
+
+        for (rawLine in masterManifestText.lineSequence()) {
+            val line = rawLine.trim()
+            if (!line.startsWith("#EXT-X-MEDIA:") || !line.contains("TYPE=AUDIO")) continue
+            val uri = uriRegex.find(line)?.groupValues?.getOrNull(1)?.takeIf { it.startsWith("https://") } ?: continue
+            val groupId = groupRegex.find(line)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: continue
+            val isDefault = line.contains("DEFAULT=YES")
+            val name = nameRegex.find(line)?.groupValues?.getOrNull(1).orEmpty()
+            val contentId = contentIdRegex.find(line)?.groupValues?.getOrNull(1).orEmpty()
+            val isOriginal =
+                name.contains("original", ignoreCase = true) ||
+                    contentId.endsWith(".4") ||
+                    name.equals("Default", ignoreCase = true)
+            val isDubbed = name.contains("dubbed", ignoreCase = true) || contentId.endsWith(".3")
+            val rank =
+                when {
+                    isDefault && !isDubbed -> 0
+                    isOriginal -> 1
+                    isDefault -> 2
+                    !isDubbed -> 3
+                    else -> 4
+                }
+            candidates.add(AudioVariant(groupId = groupId, uri = uri, rank = rank))
+        }
+
+        // Keep the single best track per audio GROUP-ID, highest bitrate group first (235 > 234 > 233).
+        return candidates
+            .groupBy { it.groupId }
+            .mapValues { (_, list) -> list.minBy { it.rank } }
+            .values
+            .sortedByDescending { it.groupId }
+            .map { it.groupId to it.uri }
+    }
+
+    private suspend fun fetchAndVerifyHlsAudioPairs(masterHlsUrl: String): List<Pair<Int, String>>? =
+        runCatching {
+            val manifestText =
+                httpClient
+                    .get(masterHlsUrl) {
+                        header(HttpHeaders.UserAgent, APPLE_CORE_MEDIA_UA)
+                    }.takeIf { it.status.value in 200..299 }
+                    ?.bodyAsText() ?: return null
+            if (!manifestText.contains("#EXTM3U")) return null
+
+            val audioPairs = parseHlsAudioPlaylists(manifestText)
+            val samplePlaylistUrl =
+                audioPairs.firstOrNull()?.second
+                    ?: manifestText
+                        .lineSequence()
+                        .map { it.trim() }
+                        .firstOrNull { it.startsWith("https://") }
+                    ?: Regex("""URI="(https://[^"]+)"""").find(manifestText)?.groupValues?.getOrNull(1)
+                    ?: return emptyList()
+
+            val mediaPlaylistText =
+                httpClient
+                    .get(samplePlaylistUrl) {
+                        header(HttpHeaders.UserAgent, APPLE_CORE_MEDIA_UA)
+                    }.takeIf { it.status.value in 200..299 }
+                    ?.bodyAsText() ?: return null
+
+            // Verify that an actual audio/media segment is reachable (catches IP/token CDN 403s early).
+            val firstSegmentUrl =
+                mediaPlaylistText
+                    .lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.startsWith("https://") }
+            if (firstSegmentUrl != null) {
+                val segOk =
+                    httpClient
+                        .prepareRequest(firstSegmentUrl) {
+                            header(HttpHeaders.UserAgent, APPLE_CORE_MEDIA_UA)
+                            header(HttpHeaders.Range, "bytes=0-1")
+                        }.execute { it.status.value in 200..299 }
+                if (!segOk) return null
+            }
+
+            audioPairs
+        }.getOrNull()
 
     private suspend fun probeUrl(url: String): Boolean =
         runCatching {
             if (url.contains(".m3u8")) {
-                val manifestText =
-                    httpClient
-                        .get(url) {
-                            header(HttpHeaders.UserAgent, APPLE_CORE_MEDIA_UA)
-                        }.takeIf { it.status.value in 200..299 }
-                        ?.bodyAsText() ?: return false
-                val variantUrl =
-                    manifestText
-                        .lineSequence()
-                        .map { it.trim() }
-                        .firstOrNull { it.startsWith("https://") }
-                        ?: Regex("""URI="(https://[^"]+)"""").find(manifestText)?.groupValues?.getOrNull(1)
-                if (variantUrl == null) return manifestText.contains("#EXTM3U")
-                httpClient
-                    .prepareRequest(variantUrl) {
-                        header(HttpHeaders.UserAgent, APPLE_CORE_MEDIA_UA)
-                    }.execute { it.status.value in 200..299 }
+                fetchAndVerifyHlsAudioPairs(url) != null
             } else {
                 httpClient
                     .prepareRequest(url) {
@@ -986,22 +1066,28 @@ actual class Extractor {
         }.getOrDefault(false)
 
     /**
-     * Verifies that the primary iOS-playable MP4/AAC stream (or HLS fallback if progressive MP4 is
-     * refused) actually answers 200/206 to an `AppleCoreMedia` request.
+     * Verifies that an AVFoundation-playable stream actually answers 200/206 to `AppleCoreMedia`:
+     * 1. Native HLS VOD audio-only media playlists (`234`/`233`/`235`) parsed from `hlsManifestUrl`
+     *    plus the Master HLS playlist (`96`) for video mode.
+     * 2. Progressive non-fragmented MP4 (`22`/`18`, `ftypmp42`) when HLS is absent.
+     * Standalone adaptive `ftypdash` formats (`140`/`139`/`141`) are never accepted alone here, so
+     * extraction keeps trying fallback tiers until an AVPlayer-compatible stream is found.
      */
     private suspend fun filterOrVerifyReachablePairs(pairs: List<Pair<Int, String>>): List<Pair<Int, String>> {
-        val progressiveSample =
-            pairs.firstOrNull { it.first == 141 }?.second
-                ?: pairs.firstOrNull { it.first == 140 }?.second
-                ?: pairs.firstOrNull { it.first == 139 }?.second
-                ?: pairs.firstOrNull { it.first == 18 }?.second
-                ?: pairs.firstOrNull { it.first == 22 }?.second
-        if (progressiveSample != null && probeUrl(progressiveSample)) {
-            return pairs
-        }
         val hlsPair = pairs.firstOrNull { it.first == 96 || it.second.contains(".m3u8") }
-        if (hlsPair != null && probeUrl(hlsPair.second)) {
-            return listOf(hlsPair)
+        if (hlsPair != null) {
+            val hlsAudioPairs = fetchAndVerifyHlsAudioPairs(hlsPair.second)
+            if (hlsAudioPairs != null) {
+                // Prepend verified audio-only HLS VOD playlists (235/234/233) ahead of master HLS (96)
+                // and remaining metadata pairs.
+                return hlsAudioPairs + listOf(hlsPair) + pairs.filterNot { it === hlsPair }
+            }
+        }
+        val progressivePair =
+            pairs.firstOrNull { it.first == 22 }
+                ?: pairs.firstOrNull { it.first == 18 }
+        if (progressivePair != null && probeUrl(progressivePair.second)) {
+            return pairs
         }
         return emptyList()
     }

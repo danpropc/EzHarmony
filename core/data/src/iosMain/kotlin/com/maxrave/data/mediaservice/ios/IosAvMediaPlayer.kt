@@ -54,9 +54,14 @@ import platform.AVFoundation.AVPlayerActionAtItemEndAdvance
 import platform.AVFoundation.AVPlayerActionAtItemEndNone
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
+import platform.AVFoundation.AVPlayerItemErrorLogEvent
 import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
+import platform.AVFoundation.AVPlayerItemNewErrorLogEntryNotification
+import platform.AVFoundation.AVPlayerItemPlaybackStalledNotification
 import platform.AVFoundation.AVPlayerItemStatusFailed
 import platform.AVFoundation.AVPlayerItemStatusReadyToPlay
+import platform.AVFoundation.AVPlayerStatusFailed
+import platform.AVFoundation.AVPlayerTimeControlStatusPaused
 import platform.AVFoundation.AVPlayerTimeControlStatusPlaying
 import platform.AVFoundation.AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
 import platform.AVFoundation.AVQueuePlayer
@@ -65,18 +70,21 @@ import platform.AVFoundation.AVURLAssetPreferPreciseDurationAndTimingKey
 import platform.AVFoundation.CMTimeRangeValue
 import platform.AVFoundation.actionAtItemEnd
 import platform.AVFoundation.addPeriodicTimeObserverForInterval
+import platform.AVFoundation.automaticallyWaitsToMinimizeStalling
 import platform.AVFoundation.currentItem
 import platform.AVFoundation.currentTime
 import platform.AVFoundation.defaultRate
 import platform.AVFoundation.duration
+import platform.AVFoundation.errorLog
 import platform.AVFoundation.loadedTimeRanges
+import platform.AVFoundation.muted
 import platform.AVFoundation.pause
 import platform.AVFoundation.play
 import platform.AVFoundation.playImmediatelyAtRate
 import platform.AVFoundation.presentationSize
 import platform.AVFoundation.rate
+import platform.AVFoundation.reasonForWaitingToPlay
 import platform.AVFoundation.removeTimeObserver
-import platform.AVFoundation.replaceCurrentItemWithPlayerItem
 import platform.AVFoundation.seekToTime
 import platform.AVFoundation.setAudioTimePitchAlgorithm
 import platform.AVFoundation.timeControlStatus
@@ -176,6 +184,7 @@ class IosAvMediaPlayer(
     private var loadJob: Job? = null
     private var precacheJob: Job? = null
     private var crossfadeJob: Job? = null
+    private var statusMonitorJob: Job? = null
 
     @Volatile
     private var isCrossfadingNow: Boolean = false
@@ -282,17 +291,121 @@ class IosAvMediaPlayer(
 
     private fun configureDeck(deck: AVQueuePlayer) {
         deck.actionAtItemEnd = AVPlayerActionAtItemEndAdvance
+        deck.automaticallyWaitsToMinimizeStalling = true
+        deck.muted = false
         deck.volume = effectiveActiveVolume()
     }
 
     private fun startDeckPlayback(deck: AVQueuePlayer) {
         IosMediaSessionManager.shared.ensureAudioSessionActive()
         val speed = internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f)
+        deck.muted = false
+        deck.volume = effectiveActiveVolume()
         deck.defaultRate = speed
         deck.play()
         if (speed != 1.0f) {
             deck.rate = speed
         }
+    }
+
+    /**
+     * Monitors the active [AVPlayerItem]'s `status` and [AVPlayer.timeControlStatus] on the main
+     * dispatcher independently of `addPeriodicTimeObserverForInterval`.
+     *
+     * Apple's periodic time observer ONLY fires while playback time is advancing — it never fires
+     * when an item fails during initial load (`Unknown -> Failed`) or stalls at `0.0s`. Without
+     * this monitor, load failures and broken streams would stay stuck silently with no audio and
+     * no error toast.
+     */
+    private fun startStatusMonitor(expectedItem: AVPlayerItem) {
+        statusMonitorJob?.cancel()
+        statusMonitorJob =
+            coroutineScope.launch {
+                var waitingTicks = 0
+                while (isActive && currentActivePlayerItem === expectedItem) {
+                    val deck = activeDeck
+                    val item = deck.currentItem
+                    if (item === expectedItem) {
+                        when (item.status) {
+                            AVPlayerItemStatusReadyToPlay -> {
+                                val durSec = CMTimeGetSeconds(item.duration)
+                                if (durSec.isFinite() && durSec > 0.0) {
+                                    snapshotDurationMs = (durSec * 1000.0).roundToLong()
+                                }
+                                if (snapshotPlaybackState == PlayerConstants.STATE_BUFFERING) {
+                                    updatePlaybackState(PlayerConstants.STATE_READY)
+                                    notifyListeners { onIsLoadingChanged(false) }
+                                }
+                                val tc = deck.timeControlStatus()
+                                if (internalPlayWhenReady && tc == AVPlayerTimeControlStatusPaused) {
+                                    startDeckPlayback(deck)
+                                }
+                            }
+
+                            AVPlayerItemStatusFailed -> {
+                                val err = item.error
+                                val events = item.errorLog()?.events?.filterIsInstance<AVPlayerItemErrorLogEvent>().orEmpty()
+                                val logDetail =
+                                    events
+                                        .takeIf { it.isNotEmpty() }
+                                        ?.last()
+                                        ?.let { " [${it.errorDomain} ${it.errorStatusCode}: ${it.errorComment}]" }
+                                        .orEmpty()
+                                val errMsg =
+                                    if (err != null) {
+                                        "${err.domain}(${err.code}): ${err.localizedDescription}$logDetail"
+                                    } else {
+                                        "AVPlayerItem failed$logDetail"
+                                    }
+                                handleCurrentItemFailure(item, errMsg)
+                                return@launch
+                            }
+                        }
+
+                        if (deck.status == AVPlayerStatusFailed) {
+                            val err = deck.error
+                            val errMsg =
+                                if (err != null) {
+                                    "AVPlayer ${err.domain}(${err.code}): ${err.localizedDescription}"
+                                } else {
+                                    "AVPlayer failed"
+                                }
+                            handleCurrentItemFailure(item, errMsg)
+                            return@launch
+                        }
+
+                        val tc = deck.timeControlStatus()
+                        val nowPlayingFlag = (tc == AVPlayerTimeControlStatusPlaying)
+                        if (nowPlayingFlag != snapshotIsPlaying) {
+                            snapshotIsPlaying = nowPlayingFlag
+                            notifyListeners { onIsPlayingChanged(nowPlayingFlag) }
+                        }
+
+                        if (nowPlayingFlag) {
+                            waitingTicks = 0
+                            if (snapshotPlaybackState != PlayerConstants.STATE_READY) {
+                                updatePlaybackState(PlayerConstants.STATE_READY)
+                                notifyListeners { onIsLoadingChanged(false) }
+                            }
+                        } else if (internalPlayWhenReady) {
+                            waitingTicks++
+                            // 20 seconds without entering Playing while playWhenReady is true ->
+                            // trigger automatic fresh extraction / surface a real error instead of hanging.
+                            if (waitingTicks >= 100) {
+                                val reason = deck.reasonForWaitingToPlay ?: "unknown"
+                                handleCurrentItemFailure(
+                                    item,
+                                    "Playback timed out while waiting (status=${item.status}, reason=$reason)",
+                                )
+                                return@launch
+                            }
+                        } else {
+                            waitingTicks = 0
+                        }
+                    }
+                    delay(200L)
+                }
+            }
     }
 
     private fun effectiveBaseVolume(): Float = (internalUserVolume.coerceIn(0f, 1f) * internalSleepFadeFactor.coerceIn(0f, 1f))
@@ -452,6 +565,39 @@ class IosAvMediaPlayer(
                 }
             notificationObservers.add(obs)
         }
+        AVPlayerItemPlaybackStalledNotification?.let { name ->
+            val obs =
+                nc.addObserverForName(
+                    name = name,
+                    `object` = null,
+                    queue = NSOperationQueue.mainQueue,
+                ) { notification ->
+                    val stalledItem = notification?.`object` as? AVPlayerItem ?: return@addObserverForName
+                    if (stalledItem === currentActivePlayerItem && internalPlayWhenReady) {
+                        Logger.w(TAG, "AVPlayerItem playback stalled — nudging resume")
+                        startDeckPlayback(activeDeck)
+                    }
+                }
+            notificationObservers.add(obs)
+        }
+        AVPlayerItemNewErrorLogEntryNotification?.let { name ->
+            val obs =
+                nc.addObserverForName(
+                    name = name,
+                    `object` = null,
+                    queue = NSOperationQueue.mainQueue,
+                ) { notification ->
+                    val errItem = notification?.`object` as? AVPlayerItem ?: return@addObserverForName
+                    if (errItem === currentActivePlayerItem) {
+                        val events = errItem.errorLog()?.events?.filterIsInstance<AVPlayerItemErrorLogEvent>().orEmpty()
+                        val last = events.takeIf { it.isNotEmpty() }?.last()
+                        if (last != null) {
+                            Logger.w(TAG, "AVPlayerItem errorLog: ${last.errorDomain}(${last.errorStatusCode}) ${last.errorComment}")
+                        }
+                    }
+                }
+            notificationObservers.add(obs)
+        }
     }
 
     private fun onActiveItemEnded() {
@@ -481,6 +627,7 @@ class IosAvMediaPlayer(
             snapshotPositionMs = 0L
             snapshotDurationMs = 0L
             retried403ForMediaId = null
+            startStatusMonitor(queuedItem)
             val transitioned = currentMediaItem
             Logger.i(TAG, "AVQueuePlayer gapless advance -> ${transitioned?.mediaId}")
             notifyListeners { onMediaItemTransition(transitioned, PlayerConstants.MEDIA_ITEM_TRANSITION_REASON_AUTO) }
@@ -505,6 +652,7 @@ class IosAvMediaPlayer(
         message: String,
     ) {
         if (failedItem !== currentActivePlayerItem) return
+        statusMonitorJob?.cancel()
         val media = currentMediaItem
         val mediaId = media?.mediaId
         Logger.e(TAG, "AVPlayerItem error for $mediaId: $message")
@@ -574,10 +722,16 @@ class IosAvMediaPlayer(
                     runOnMain {
                         incomingDeck.removeAllItems()
                         incomingDeck.actionAtItemEnd = AVPlayerActionAtItemEndNone
+                        incomingDeck.muted = false
                         incomingDeck.volume = 0f
-                        incomingDeck.replaceCurrentItemWithPlayerItem(incomingItem)
+                        incomingDeck.insertItem(incomingItem, afterItem = null)
                         IosMediaSessionManager.shared.ensureAudioSessionActive()
-                        incomingDeck.playImmediatelyAtRate(internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f))
+                        val speed = internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f)
+                        incomingDeck.defaultRate = speed
+                        incomingDeck.play()
+                        if (speed != 1.0f) {
+                            incomingDeck.rate = speed
+                        }
                     }
 
                     val steps = (actualFadeMs / CROSSFADE_TICK_MS).coerceAtLeast(1L)
@@ -606,6 +760,7 @@ class IosAvMediaPlayer(
                     snapshotPositionMs = 0L
                     snapshotDurationMs = 0L
                     _activeAvPlayer.value = activeDeck
+                    startStatusMonitor(incomingItem)
 
                     runOnMain {
                         oldDeck.pause()
@@ -726,6 +881,8 @@ class IosAvMediaPlayer(
     ) {
         loadJob?.cancel()
         precacheJob?.cancel()
+        statusMonitorJob?.cancel()
+        currentActivePlayerItem = null
         val mediaItem = currentMediaItem
         if (mediaItem == null) {
             stop()
@@ -765,6 +922,10 @@ class IosAvMediaPlayer(
                     return@launch
                 }
 
+                Logger.i(
+                    TAG,
+                    "Loading AVPlayerItem for ${mediaItem.mediaId} (hls=${resolved.url.contains(".m3u8")}, local=${resolved.isLocalFile}, live=${resolved.isLive})",
+                )
                 val item = buildPlayerItem(resolved)
                 currentActivePlayerItem = item
                 queuedNextPlayerItem = null
@@ -774,10 +935,11 @@ class IosAvMediaPlayer(
                     activeDeck.pause()
                     activeDeck.removeAllItems()
                     activeDeckFadeGain = 1f
+                    activeDeck.muted = false
                     activeDeck.volume = effectiveActiveVolume()
                     activeDeck.defaultRate = internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f)
                     syncGaplessQueueMode()
-                    activeDeck.replaceCurrentItemWithPlayerItem(item)
+                    activeDeck.insertItem(item, afterItem = null)
                     _activeAvPlayer.value = activeDeck
 
                     if (startPositionMs > 0L) {
@@ -793,6 +955,7 @@ class IosAvMediaPlayer(
                     }
                 }
 
+                startStatusMonitor(item)
                 schedulePrecacheNext()
             }
     }
@@ -842,7 +1005,7 @@ class IosAvMediaPlayer(
                     )
                     ?: NSURL.fileURLWithPath(resolved.url)
             }
-        val options = mapOf<Any?, Any?>(AVURLAssetPreferPreciseDurationAndTimingKey to !resolved.isLive)
+        val options = mapOf<Any?, Any?>(AVURLAssetPreferPreciseDurationAndTimingKey to resolved.isLocalFile)
         val asset = AVURLAsset.URLAssetWithURL(nsUrl, options = options)
         return AVPlayerItem.playerItemWithAsset(asset).apply {
             setAudioTimePitchAlgorithm(AVAudioTimePitchAlgorithmSpectral)
@@ -867,6 +1030,13 @@ class IosAvMediaPlayer(
                 }
             }.trimEnd('?', '&')
     }
+
+    private fun isAvFoundationPlayableUrl(url: String): Boolean =
+        url.contains(".m3u8") ||
+            url.contains("itag=18") ||
+            url.contains("itag=22") ||
+            url.contains("/itag/18/") ||
+            url.contains("/itag/22/")
 
     private suspend fun resolvePlayable(mediaItem: GenericMediaItem): ResolvedPlayable? =
         withContext(Dispatchers.IO) {
@@ -949,17 +1119,14 @@ class IosAvMediaPlayer(
                 }
             }
 
-            // 4. Cached NewFormatEntity (only if MP4/HLS — never WebM/Opus on iOS!)
+            // 4. Cached NewFormatEntity — only reuse AVFoundation-native HLS (.m3u8) or
+            // non-fragmented progressive MP4 (itag 18/22), never stale `ftypdash` itag 140/139/141.
             streamRepository.getNewFormat(videoId).lastOrNull()?.let { format ->
                 val candidateUrl = if (shouldWatchVideo) format.videoUrl else format.audioUrl
-                val mimeCompatible =
-                    format.mimeType?.startsWith("audio/mp4") == true ||
-                        format.mimeType?.startsWith("video/mp4") == true ||
-                        candidateUrl?.contains(".m3u8") == true
-                if (!candidateUrl.isNullOrEmpty() && mimeCompatible && format.expiredTime > now()) {
+                if (!candidateUrl.isNullOrEmpty() && isAvFoundationPlayableUrl(candidateUrl) && format.expiredTime > now()) {
                     val is403 = streamRepository.is403Url(candidateUrl).firstOrNull() != false
                     if (!is403) {
-                        Logger.d(TAG, "Using cached MP4/HLS format for $videoId")
+                        Logger.d(TAG, "Using cached AVFoundation-compatible format for $videoId")
                         return@withContext ResolvedPlayable(
                             url = candidateUrl,
                             isLocalFile = false,
@@ -997,7 +1164,9 @@ class IosAvMediaPlayer(
         internalPlayWhenReady = true
         IosMediaSessionManager.shared.ensureAudioSessionActive()
         if (currentActivePlayerItem == null && orderedSize() > 0) {
-            loadCurrentOrderItem(startPositionMs = snapshotPositionMs, notifyTransitionReason = null)
+            if (loadJob?.isActive != true) {
+                loadCurrentOrderItem(startPositionMs = snapshotPositionMs, notifyTransitionReason = null)
+            }
             return
         }
         if (snapshotPlaybackState == PlayerConstants.STATE_ENDED) {
@@ -1024,6 +1193,7 @@ class IosAvMediaPlayer(
         internalPlayWhenReady = false
         loadJob?.cancel()
         precacheJob?.cancel()
+        statusMonitorJob?.cancel()
         cancelCrossfadeInternal(restoreVolume = false)
         currentActivePlayerItem = null
         queuedNextPlayerItem = null
@@ -1109,7 +1279,7 @@ class IosAvMediaPlayer(
     }
 
     override fun prepare() {
-        if (currentActivePlayerItem == null && orderedSize() > 0) {
+        if (currentActivePlayerItem == null && loadJob?.isActive != true && orderedSize() > 0) {
             loadCurrentOrderItem(startPositionMs = snapshotPositionMs, notifyTransitionReason = null)
         }
     }
