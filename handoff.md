@@ -1,122 +1,127 @@
-# SimpMusic Multiplatform (iOS Port) — Tài liệu Bàn giao (`handoff.md`)
+# EzHarmony (iOS & iPadOS Multiplatform Port) — Tài liệu Bàn giao (`handoff.md`)
 
-> **Cập nhật lần cuối:** `2026-12-07`  
+> **Cập nhật lần cuối:** `2026-12-10`  
+> **Tên ứng dụng:** `EzHarmony` (`PRODUCT_BUNDLE_IDENTIFIER = com.danpropc.ezharmony`)  
 > **Repository chính thức:** https://github.com/danpropc/SimpMusicPort  
-> **Nhánh đồng bộ:** `main` & `dev` (Monorepo tự chủ hoàn toàn — đã gộp `core/` trực tiếp vào repo, không phụ thuộc submodule ngoài)
+> **Bản phát hành mới nhất:** [`v2.7.0-ezharmony.1`](https://github.com/danpropc/SimpMusicPort/releases/tag/v2.7.0-ezharmony.1) (nhánh `dev`, commit `41bbad0`, đồng bộ từ upstream `v2.7.0`)  
+> **Artifact iOS xuất ra:** `EzHarmony-iOS.ipa` (unsigned — tương thích AltStore / SideStore / Sideloadly / TrollStore / Feather / ESign)
+
+> [!IMPORTANT]
+> **QUY TẮC BẮT BUỘC CHO MỌI PHIÊN AI / TÀI KHOẢN TIẾP NHẬN:**  
+> **Sau mỗi bản phát hành (tag / pre-release / release)**, AI **PHẢI cập nhật `handoff.md`** (phần tiêu đề đầu trang, bảng **Lịch sử phát hành**, mục **Kiến trúc kỹ thuật** nếu có thay đổi, và **Backlog**), rồi commit lên `dev` (dùng `[skip ci]` trong commit message nếu chỉ sửa `handoff.md`) để phiên/tài khoản AI tiếp theo có thể đọc và làm tiếp ngay mà không cần người dùng prompt lại ngữ cảnh.
 
 ---
 
-## 1. Trạng thái hiện tại & Kết quả Build thực tế trên GitHub Actions
+## 1. Lịch sử phát hành & Trạng thái Build CI
 
-Toàn bộ dự án **SimpMusic** đã được port sang **iOS (`iosArm64` & `iosSimulatorArm64`)** bên cạnh **Android** và **Desktop (JVM)**, đồng thời đã đẩy đầy đủ 1.854+ file lên `danpropc/SimpMusicPort` và **biên dịch thành công 100% trên GitHub Actions** (cả iOS Unsigned `.ipa` trên `macos-15` lẫn Android Release `.apk` trên `ubuntu-latest`):
-
-| Nền tảng / Workflow | GitHub Actions Run đã kiểm chứng | Kết quả | Artifact xuất ra |
+| Phiên bản / Tag | Commit (`dev`) | Trạng thái CI (`macos-15`) | Tóm tắt thay đổi chính |
 | :--- | :--- | :--- | :--- |
-| **iOS Unsigned IPA (`dev` — cấu hình LTO nhanh)** | [Run #47840768413](https://github.com/danpropc/SimpMusicPort/actions/runs/47840768413) | **SUCCESS** ✅ | `SimpMusic-iOS-ipa` (**32 MB**, `SHA-256: 7914822c4c12936d0b2635530dc7c60bf2e4c3febe962e022d2cb3b70456ef80`) |
-| **iOS Unsigned IPA (`main` — cấu hình LTO chuẩn)** | [Run #47830297812](https://github.com/danpropc/SimpMusicPort/actions/runs/47830297812) | **SUCCESS** ✅ | `SimpMusic-iOS-ipa` (**33 MB**) |
-| **Android Release APK (FOSS)** | [Run #47840768430](https://github.com/danpropc/SimpMusicPort/actions/runs/47840768430) | **SUCCESS** ✅ | `app-android-unsigned` |
-
-### Kết quả kiểm định cấu trúc bên trong `SimpMusic-iOS.ipa` (trên runner `macos-15` / Xcode 16.4)
-```text
-[build-ios-ipa] Step 3/3: Inspecting internal structure of SimpMusic-iOS.ipa ...
-  [OK] Bundle root: Payload/SimpMusic.app/ (153 archive entries)
-  [OK] Info.plist verified: Payload/SimpMusic.app/Info.plist (2048 bytes, CFBundleExecutable=SimpMusic, UIBackgroundModes=audio)
-  [OK] Executable verified: Payload/SimpMusic.app/SimpMusic (142M, +x, archs: arm64)
-  [OK] Unsigned state verified: no _CodeSignature/ directory in bundle
-  [OK] Compose resources verified: 148 entries (32 .cvr tables, 74 drawables, 5 fonts)
-```
-File `.ipa` chưa ký này tương thích trực tiếp với các công cụ sideload iOS: **AltStore, SideStore, Sideloadly, TrollStore, Feather, ESign**.
+| **[`v2.7.0-ezharmony.1`](https://github.com/danpropc/SimpMusicPort/releases/tag/v2.7.0-ezharmony.1)** | `41bbad0` | Đang build ([Run #48557164376](https://github.com/danpropc/SimpMusicPort/actions/runs/48557164376)) | Đổi thương hiệu sang **EzHarmony** (`com.danpropc.ezharmony`, `EzHarmony-iOS.ipa`) & **danpropc**, đổi AppIcon 1024×1024 mới, mặc định lời bài hát & giao diện **Apple Music** trên iOS (hiệu ứng spring + blur Skiko sạch + dấu `• • •` nhạc dạo), tách 2 giao diện **iPad Split-View** & **iPhone**, sửa lỗi không tự động chuyển bài tiếp theo (`sameItem()` ObjC equality + `startStatusMonitor`), thêm workflow tự đồng bộ upstream `upstream-sync.yml`. |
+| **[`v2.7.0-ios-beta.2`](https://github.com/danpropc/SimpMusicPort/releases/tag/v2.7.0-ios-beta.2)** | `c826c0b` | **SUCCESS** ✅ ([Run #48376692180](https://github.com/danpropc/SimpMusicPort/actions/runs/48376692180)) | Sửa lỗi phát bài không ra tiếng trên iOS: trích xuất & ưu tiên luồng âm thanh **HLS VOD chuẩn Apple (`itag 234` 128kbps AAC-LC ADTS / `233` 48kbps HE-AAC)** từ `VISIONOS`/`IOS` `hlsManifestUrl` thay vì đưa `ftypdash` (`itag 140`/`139`) trực tiếp cho `AVPlayer`; thêm `startStatusMonitor()` bắt lỗi `AVPlayerItemStatusFailed` ngay cả khi `time == 0`; lọc bỏ cache `ftypdash` cũ và sửa race huỷ 3 lần `loadJob`. |
+| **[`v2.7.0-ios-beta.1`](https://github.com/danpropc/SimpMusicPort/releases/tag/v2.7.0-ios-beta.1)** | `0f1f73c` | **SUCCESS** ✅ ([Run #48224914305](https://github.com/danpropc/SimpMusicPort/actions/runs/48224914305)) | Sửa văng app khi mở Cài đặt & Đăng nhập (bind `LibrarySyncRepository` no-op trong `Loader.ios.kt`, ẩn nhóm sync Android/Desktop trên iOS); triển khai đăng nhập YouTube Music / Spotify / Discord bằng `WKWebView` thật (`Cookies.ios.kt` + `-framework WebKit`); tích hợp bản sửa `STREAM_RESOLUTION_FAILED` (`9ea224e`). |
+| *Base Port (`dev`)* | `9ea224e` / `586ba1e` | **SUCCESS** ✅ ([Run #48100184006](https://github.com/danpropc/SimpMusicPort/actions/runs/48100184006)) | Sửa `STREAM_RESOLUTION_FAILED` khi chưa đăng nhập (tự lấy `visitorData` từ mảng lồng `sw.js_data` / `/youtubei/v1/visitor_id`, không gửi `"visitorData": ""`, không dừng trước `Extractor`); tối ưu link Release LTO `-Xllvm-lto-passes=default<O1>`. |
 
 ---
 
-## 2. Cách mở tiếp dự án trên phiên Antigravity mới
+## 2. Hướng dẫn Tiếp nhận nhanh cho Phiên AI mới
 
-1. Khi tạo cuộc trò chuyện Antigravity mới, **kết nối trực tiếp GitHub repository `danpropc/SimpMusicPort`** vào Workspace ngay từ đầu (để máy ảo mới tự clone `/home/antigravity/danpropc/SimpMusicPort` kèm quyền `git push` trực tiếp).
-2. Gửi prompt khởi động mẫu sau cho Antigravity mới:
-   > *"Hãy đọc kỹ file `handoff.md` ở thư mục gốc của repo `danpropc/SimpMusicPort` để nắm toàn bộ kiến trúc bản port iOS hiện tại, kiểm tra `git status` / `git log -n 5`, sau đó tiếp tục thực hiện yêu cầu sau: [...]"*
+1. Kết nối trực tiếp GitHub repo **`danpropc/SimpMusicPort`** vào Workspace dự án (để VM có sẵn quyền `git push` và `gh` CLI).
+2. Nhánh làm việc chính cho bản port iOS là **`dev`** (nhánh `main` hiện vẫn ở mốc cũ `1ef76b1` — chỉ merge sang `main` khi người dùng yêu cầu).
+3. Prompt mẫu để tiếp tục không cần giải thích lại:
+   > *"Đọc kỹ `handoff.md` ở gốc repo `danpropc/SimpMusicPort`, kiểm tra `git log -n 5 origin/dev`, sau đó làm yêu cầu sau: [...]. Nhớ cập nhật `handoff.md` sau khi phát hành."*
 
-> **Mẹo chống lỗi Maven Central HTTP 429 trên máy ảo Linux mới:**  
-> Nếu máy ảo mới gặp lỗi giới hạn tải `429 Too Many Requests` từ `repo.maven.apache.org`, tạo file `~/.gradle/init.d/maven-mirror.init.gradle.kts` chuyển hướng `https://repo.maven.apache.org/maven2` sang mirror Google GCS `https://maven-central.storage-download.googleapis.com/maven2/`.
-
----
-
-## 3. Kiến trúc Kỹ thuật đã hoàn thành
-
-### 3.1. Cấu trúc Monorepo, Gradle Targets & Vỏ ứng dụng `iosApp` (Giai đoạn 1)
-- **Gộp Monorepo**: Thư mục `core/` (trước đây là git submodule `maxrave-dev/core`) đã được gộp thẳng vào cây Git chính (xóa `.gitmodules`), giúp clone/build trên CI và IDE hoạt động độc lập 100%.
-- **Targets iOS (`iosArm64` & `iosSimulatorArm64`)**: Đã cấu hình trên toàn bộ các module chia sẻ (`:composeApp`, `:common`, `:domain`, `:data`, `:ktorExt`, `:kotlinYtmusicScraper`, `:spotify`, `:aiService`, `:autoEqService`, `:lyricsService`, `:kizzy`, `:discord`, `:listenTogether`, `:loginSync`, `:lastfm`, `:lastfm-empty`, `:crashlytics`, `:crashlytics-empty`).
-- **Static Framework `ComposeApp`** (`composeApp/build.gradle.kts`):
-  - Xuất framework tĩnh (`baseName = "ComposeApp"`, `isStatic = true`, `bundleId = "com.maxrave.simpmusic.ComposeApp"`).
-  - Thêm cờ trình biên dịch `-Xdisable-phases=DevirtualizationAnalysis,Devirtualization,EscapeAnalysis` và `-Xllvm-lto-passes=default<O1>` kết hợp `org.gradle.jvmargs=-Xmx10240m -XX:+UseG1GC` trong `gradle.properties` để tránh lỗi `OutOfMemoryError` trong `DevirtualizationAnalysis$ConstraintGraphBuilder` khi liên kết Release.
-- **Ứng dụng Xcode `iosApp/`**:
-  - `iosApp/iosApp/iOSApp.swift` & `iosApp/iosApp/ContentView.swift`: Khởi tạo Koin + logger + deep link `onOpenURL` qua `MainViewControllerKt.doInitIosApp()` / `MainViewControllerKt.handleIncomingUrl(url:)` và nhúng `ComposeUIViewController` full-screen.
-  - `iosApp/iosApp/Info.plist`: Khai báo `UIBackgroundModes = [audio, fetch]`, URL schemes (`simpmusic`, `wordbyword`), quyền Camera / Microphone / Photo Library / Local Network.
-  - `iosApp/iosApp.xcodeproj/project.pbxproj` & `xcshareddata/xcschemes/iosApp.xcscheme`: Shared scheme `iosApp`, tắt `ENABLE_USER_SCRIPT_SANDBOXING = NO`, và truyền đầy đủ `OTHER_LDFLAGS` (`AVFoundation`, `AVFAudio`, `MediaPlayer`, `CoreMedia`, `CoreImage`, `CoreGraphics`, `CoreText`, `QuartzCore`, `Metal`, `Security`, `CFNetwork`, `-lsqlite3`, `-lcompression`, `-lc++`, `-lz`, `-lbz2`).
-- **Các lớp `actual` cho iOS**:
-  - Database Room (`MusicDatabase.ios.kt` với `BundledSQLiteDriver` trong `NSDocumentDirectory`), DataStore (`DataStoreManagerImpl.ios.kt`), Okio `FileSystem.SYSTEM` (`ExpectFileSystem.ios.kt`), CommonCrypto HMAC-SHA256/SHA1 (`Hmac.ios.kt`, `SpotifyTotp.ios.kt`), giải nén Brotli native qua `libcompression` (`BrotliEncoder.ios.kt`), và 33+ file `actual` UI/hệ thống trong `composeApp/src/iosMain/kotlin/com/maxrave/simpmusic/expect/`.
-
-### 3.2. Trình phát nhạc thực tế, Màn hình khóa & Tầng mạng Darwin (Giai đoạn 2)
-1. **Engine âm thanh/video `AVPlayer` & `AVQueuePlayer`** — `core/data/src/iosMain/kotlin/com/maxrave/data/mediaservice/ios/IosAvMediaPlayer.kt`:
-   - Triển khai `MediaPlayerInterface` với **2 deck `AVQueuePlayer` (`deckA`, `deckB`)**.
-   - Hỗ trợ đầy đủ: `play`, `pause`, `stop`, `seekTo(ms)`, `seekTo(index, ms)`, `seekBack`, `seekForward`, `seekToNext`, `seekToPrevious` (ngưỡng 3 giây quay về đầu bài), `shuffleOrder`, `repeatMode` (`OFF` / `ONE` / `ALL`), `volume` & `sleepFadeFactor`.
-   - **Đổi tốc độ phát (`playbackParameters`)**: Hỗ trợ `0.25x..4.0x` giữ nguyên cao độ bằng `AVAudioTimePitchAlgorithmSpectral`.
-   - **Gapless & Crossfade**: Chèn trước bài kế tiếp qua `AVQueuePlayer.insertItem(nextItem, afterItem = currentItem)` khi tắt crossfade (hoặc trong cùng album); trộn âm lượng equal-power cosine/sine giữa 2 deck khi bật crossfade. Tự động hủy cache URL lỗi HTTP 403 và lấy lại stream mới.
-   - Phát luồng `activeAvPlayer: StateFlow<AVPlayer>` và `videoAspectRatio: StateFlow<Float?>` sang `composeApp/src/iosMain/kotlin/com/maxrave/simpmusic/expect/ui/MediaPlayerView.ios.kt` (`UIKitView` + `AVPlayerLayer` + `AVPlayerLooper` cho canvas + overlay phụ đề lời bài hát).
-2. **`AVAudioSession` (`.playback`) + `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`** — `core/data/src/iosMain/kotlin/com/maxrave/data/mediaservice/ios/IosMediaSessionManager.kt`:
-   - Kích hoạt `AVAudioSessionCategoryPlayback` + `AVAudioSessionModeDefault` để phát nhạc liên tục khi khóa màn hình hoặc thoát ra nền.
-   - Tự động xử lý ngắt âm thanh cuộc gọi/Siri (`AVAudioSessionInterruptionNotification`, tự phát tiếp khi có cờ `ShouldResume`) và tự tạm dừng khi rút tai nghe/ngắt kết nối AirPods (`AVAudioSessionRouteChangeReasonOldDeviceUnavailable`).
-   - Đồng bộ tên bài, nghệ sĩ, album, thời lượng, thời gian thực, tốc độ phát, vị trí queue và tải bất đồng bộ ảnh bìa (`MPMediaItemArtwork` kèm LRU cache) lên Lock Screen / Dynamic Island / Control Center.
-   - Bắt đầy đủ lệnh điều khiển từ màn hình khóa và tai nghe: Play, Pause, Toggle Play/Pause, Stop, Next (`>>|`), Previous (`|<<`) và kéo thanh tiến trình (`changePlaybackPositionCommand`).
-3. **Bộ điều phối dịch vụ phát nhạc & Koin DI**:
-   - `core/data/src/iosMain/kotlin/com/maxrave/data/mediaservice/IosMediaPlayerHandlerImpl.kt`: Quản lý toàn bộ queue, radio tự động nạp thêm bài, SponsorBlock, lyrics, sleep timer, khôi phục hàng đợi, Last.fm scrobbling và Discord RPC.
-   - `core/data/src/iosMain/kotlin/com/maxrave/data/mediaservice/ExpectMediaHandler.ios.kt` & `core/data/src/iosMain/kotlin/com/maxrave/data/di/loader/Loader.ios.kt`: Bind `IosAvMediaPlayer` trên `Dispatchers.Main` (single-writer cho AVFoundation) và `IosMediaPlayerHandlerImpl`.
-   - `composeApp/src/iosMain/kotlin/com/maxrave/simpmusic/MainViewController.kt`: Theo dõi thông báo vòng đời nền/foreground của `UIApplication` để hạ tần suất tick UI xuống 1 Hz khi tắt màn hình (`AppOnScreen.set(false)`) và tự lưu tiến độ bài hát.
-4. **Trích xuất Stream YouTube Music & Chọn Codec tương thích `AVPlayer`**:
-   - `core/service/kotlinYtmusicScraper/src/iosMain/kotlin/com/maxrave/kotlinytmusicscraper/extractor/Extractor.ios.kt`: Trích xuất đa tầng từ InnerTube kèm `visitor_id` riêng theo từng client (`VISIONOS 1.04`, `IOS 20.10.4`, `ANDROID_REEL` `reel_item_watch`, `ANDROID_VR 1.65.10` lấy trực tiếp luồng MP4/AAC + HLS không mã hóa; tầng dự phòng `WEB_REMIX` khi đăng nhập & `TVHTML5` `tv_samsung` / `tv_simply` giải mã qua `FaradayCipherEngine` / QuickJS trên luồng `NSThread` stack 32 MB kết hợp fallback từ xa `api.pipepipe.dev/decoder/decode`).
-   - `YouTube.kt`, `Ytmusic.kt` & `CommonRepositoryImpl.kt`: Tự động lấy và chuẩn hóa `visitorData` ẩn danh từ `sw.js_data` (hỗ trợ cấu trúc mảng lồng nhau mới) / `/youtubei/v1/visitor_id` ngay từ lần cài mới chưa đăng nhập (tránh gửi `"visitorData": ""` gây lỗi `LOGIN_REQUIRED` / `STREAM_RESOLUTION_FAILED`), đồng thời tổng hợp đầy đủ các `itag` MP4/AAC/HLS từ `Extractor` ngay cả khi `WEB_REMIX` trả SABR hoặc thiếu format.
-   - `core/data/src/commonMain/kotlin/com/maxrave/data/repository/StreamRepositoryImpl.kt` & `StreamFormatSupport.ios.kt`: Trên iOS (`preferAvFoundationFormats() == true`), ánh xạ chất lượng âm thanh sang MP4/AAC gốc (`itag 141` 256k, `140` 128k, `139` 48k) hoặc HLS `.m3u8` (không chọn WebM/Opus vốn không được `AVPlayer` hỗ trợ) và bỏ tham số `&range=0-...` để `AVURLAsset` gửi HTTP `Range` byte-range (`206 Partial Content`) mượt khi tua.
-5. **Tầng mạng `ktor-client-darwin` (`NSURLSession`)**:
-   - `core/service/ktorExt/src/iosMain/kotlin/com/maxrave/ktorext/Engine.ios.kt` & `composeApp/src/iosMain/kotlin/com/maxrave/simpmusic/expect/PlatformHttpClient.ios.kt`: Toàn bộ request mạng trong `core/`, `:composeApp` và Coil `KtorNetworkFetcherFactory` trên iOS chạy qua engine `Darwin` (cho phép mạng di động, Low Data Mode và `waitsForConnectivity = true`).
-
-### 3.3. Đóng gói Unsigned IPA & CI/CD
-- `scripts/build-ios-ipa.sh`: Script tự động hóa 3 bước:
-  1. Chạy `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release -sdk iphoneos -arch arm64` với `CODE_SIGN_IDENTITY=""`, `CODE_SIGNING_REQUIRED=NO`, `CODE_SIGNING_ALLOWED=NO`.
-  2. Đóng gói `SimpMusic.app` vào `Payload/SimpMusic.app` và nén sạch thành `dist/SimpMusic-iOS.ipa` (kèm bản sao `dist/SimpMusic.ipa`).
-  3. Giải nén kiểm tra `Payload/SimpMusic.app/Info.plist`, header Mach-O 64-bit `arm64` + quyền `+x` của binary `SimpMusic`, trạng thái không chứa `_CodeSignature/`, và toàn bộ tài nguyên `compose-resources/`.
-- `.github/workflows/ios-ipa.yml`: Tự động build trên `macos-15` khi push lên `main` / `dev`, khi bấm `workflow_dispatch`, và tự đính kèm `SimpMusic-iOS.ipa` vào GitHub Release khi push tag `v*`.
+### Lưu ý môi trường máy ảo Linux (Cloud Devbox ~8 GB RAM)
+- **KHÔNG sửa `gradle.properties`** (file này đặt `-Xmx10240m` dành cho runner CI `macos-15` 14 GB RAM). Khi chạy Gradle cục bộ trên máy ảo Linux 8 GB RAM, luôn truyền cờ CLI:
+  ```bash
+  ./gradlew :kotlinYtmusicScraper:jvmTest :composeApp:compileKotlinJvm \
+    :kotlinYtmusicScraper:compileKotlinIosArm64 :data:compileKotlinIosArm64 :composeApp:compileKotlinIosArm64 \
+    -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseG1GC" \
+    -Dkotlin.daemon.jvmargs="-Xmx2048m" \
+    -Dkotlin.native.jvmArgs="-Xmx4096m" \
+    --no-configuration-cache
+  ```
+- **Chống lỗi HTTP 429 Maven Central / JitPack trên máy ảo:** Nếu gặp 429 từ `repo.maven.apache.org` hoặc `plugins.gradle.org/m2` chặn fallback sang `jitpack.io`, tạo `~/.gradle/init.d/maven-mirror.init.gradle.kts` (nằm ngoài repo) chuyển hướng `repo.maven.apache.org/maven2` sang `https://maven-central.storage-download.googleapis.com/maven2/` và loại bỏ `plugins.gradle.org/m2` khỏi `dependencyResolutionManagement.repositories` trong `settingsEvaluated`.
 
 ---
 
-## 4. Các lệnh Build & Kiểm tra thường dùng
+## 3. Kiến trúc Kỹ thuật Hiện tại
+
+### 3.1. Monorepo, Xcode App (`iosApp`) & Thương hiệu EzHarmony
+- **Monorepo độc lập**: `core/` đã gộp trực tiếp vào repo (không có `.gitmodules`). Toàn bộ module chia sẻ đều có target `iosArm64` & `iosSimulatorArm64`.
+- **Static Framework `ComposeApp`** (`composeApp/build.gradle.kts`): `isStatic = true`, `-Xdisable-phases=DevirtualizationAnalysis,Devirtualization,EscapeAnalysis`, `-Xllvm-lto-passes=default<O1>`, `-lsqlite3`.
+- **Thông tin ứng dụng iOS**:
+  - `iosApp/Configuration/Config.xcconfig`: `PRODUCT_NAME=EzHarmony`, `PRODUCT_BUNDLE_IDENTIFIER=com.danpropc.ezharmony`, `MARKETING_VERSION=2.7.0`, `CURRENT_PROJECT_VERSION=64`.
+  - `iosApp/iosApp/Info.plist`: `CFBundleDisplayName=EzHarmony`, `UIBackgroundModes=[audio, fetch]`, URL schemes `ezharmony`, `simpmusic`, `wordbyword`.
+  - `iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png`: Icon 1024×1024 RGB không alpha mới (đồng bộ cùng `composeApp/src/commonMain/composeResources/drawable/app_icon.png` và `circle_app_icon.png`).
+  - `iosApp/iosApp.xcodeproj/project.pbxproj`: Liên kết đầy đủ system frameworks gồm `AVFoundation`, `AVFAudio`, `MediaPlayer`, `CoreMedia`, `WebKit`, `CoreImage`, `CoreGraphics`, `CoreText`, `QuartzCore`, `Metal`, `Security`, `CFNetwork`, `-lsqlite3`, `-lcompression`, `-lc++`, `-lz`, `-lbz2`.
+- **Overlay thương hiệu (`scripts/apply-ezharmony-branding.sh`)**:
+  - Script chạy lại được (idempotent), áp tên **EzHarmony** & tác giả/repo **danpropc** (`https://github.com/danpropc/SimpMusicPort`) lên `app_name.xml`, toàn bộ `values*/strings.xml`, `SettingScreen.kt`, `CreditScreen.kt`, `EndOfPage.kt`, `ReviewDialog.kt`, `UnofficialBuildScreen.kt`, `ListeningReceipt.kt`, `Ytmusic.kt` (update checker), `UpdateRepositoryImpl.kt`, `DiscordRpc.kt`, `kizzy/DiscordRPC.kt`.
+  - **Cố tình giữ nguyên:** `LICENSE` (GNU GPL v3.0 — bắt buộc theo giấy phép), package Kotlin nội bộ `com.maxrave.*`, và các dependency JitPack (`com.github.maxrave-dev:PipePipeExtractor`, `BravePipeExtractor`) để biên dịch Gradle không hỏng và quá trình tự đồng bộ upstream từ `maxrave-dev/simpmusic` không xung đột.
+
+### 3.2. Trình phát nhạc iOS (`AVQueuePlayer`), Trích xuất Stream & Sửa lỗi phát
+1. **Trích xuất Stream tương thích `AVFoundation`** (`Extractor.ios.kt`, `YouTube.kt`, `StreamRepositoryImpl.kt`, `StreamFormatSupport.ios.kt`):
+   - **Bài học cốt lõi trên iOS:** Luồng adaptive MP4 rời của YouTube (`itag 140`/`139`/`141`) có cấu trúc `ftypdash` (`stsz.sample_count=0`, `mvex` + `sidx` + `moof`/`mdat`) — **`AVPlayer` / `AVURLAsset` không giải mã được `ftypdash` rời qua HTTP**.
+   - **Giải pháp đang chạy ổn định:**
+     - `Extractor.ios.kt` luôn chạy **`VISIONOS 1.04` và `IOS 20.10.4` trước tiên (kể cả khi đã đăng nhập)** để lấy `hlsManifestUrl`, sau đó phân tích trực tiếp `#EXT-X-MEDIA:TYPE=AUDIO` ra **HLS VOD âm thanh thuần ADTS-AAC (`itag 234` 128kbps AAC-LC, `itag 233` 48kbps HE-AAC)** và giữ Master HLS (`itag 96`) cho chế độ video.
+     - Tầng dự phòng khi không có HLS: `ANDROID_REEL`, `WEB_REMIX` (khi đăng nhập), `ANDROID_VR`, `TVHTML5` (`tv_samsung` / `tv_simply` giải mã qua `FaradayCipherEngine`/QuickJS trên luồng `NSThread` 32 MB + fallback `api.pipepipe.dev/decoder/decode`) lấy MP4 không phân mảnh **`itag 22`/`18` (`ftypmp42`)**.
+     - `YouTube.kt` tổng hợp `235`/`234`/`233` với `width = null` (`isAudio = true`) và `96` (`isAudio = false`). `StreamRepositoryImpl.kt` (khi `preferAvFoundationFormats() == true`) chọn theo thứ tự: `235`/`234`/`233` → `96` → `22`/`18`.
+     - `CommonRepositoryImpl.kt` / `YouTube.kt` / `Ytmusic.kt` tự lấy & lưu `visitorData` ẩn danh (hỗ trợ cấu trúc mảng lồng `sw.js_data` mới và `/youtubei/v1/visitor_id`), tuyệt đối không gửi `"visitorData": ""`.
+2. **Engine `IosAvMediaPlayer.kt` & `IosMediaSessionManager.kt`**:
+   - Hai deck `AVQueuePlayer` (`deckA`, `deckB`) hỗ trợ gapless (`insertItem`) và crossfade equal-power, tốc độ phát `0.25x..4.0x`, `AVAudioSessionCategoryPlayback` chạy nền + Lock Screen / Dynamic Island / AirPods.
+   - **Giám sát trạng thái & Tự động chuyển bài (`sameItem` + `startStatusMonitor`)**:
+     - Dùng `sameItem(a, b)` (`a == b` → ObjC `isEqual:`) thay cho `===` để không bỏ lỡ `AVPlayerItemDidPlayToEndTimeNotification` và gapless advance qua cầu Kotlin/Native ObjC.
+     - `startStatusMonitor()` chạy mỗi 200ms trên Main thread để bắt ngay `AVPlayerItemStatusFailed`, `AVPlayerStatusFailed`, timeout 20s, gapless advance và trường hợp `AVQueuePlayer` tự pop item hết bài (vì `addPeriodicTimeObserverForInterval` không bao giờ chạy khi `time == 0`).
+     - Step 4 của `resolvePlayable()` chỉ tái sử dụng cache `.m3u8` hoặc `itag=18`/`22` (tự động bỏ qua cache `ftypdash` cũ). `prepare()`/`play()` không huỷ `loadJob` đang chạy.
+
+### 3.3. Đăng nhập `WKWebView` & Cài đặt trên iOS
+- `core/data/src/iosMain/kotlin/com/maxrave/data/di/loader/Loader.ios.kt`: Đăng ký `UnsupportedLibrarySyncRepository` (no-op) cho `LibrarySyncRepository` để `SettingsViewModel` (dùng chung cho cả `SettingScreen` và `LogInScreen`) không bao giờ crash Koin `NoDefinitionFoundException`.
+- `composeApp/src/iosMain/kotlin/com/maxrave/simpmusic/expect/ui/Cookies.ios.kt`: `UIKitView` bọc `WKWebView` thật với Safari User-Agent, snapshot toàn bộ `WKHTTPCookieStore` (kể cả `HttpOnly` cookie như `SID`, `__Secure-3PSID`) cho YouTube Music / Spotify, và script trích xuất token qua `WKScriptMessageHandler` cho Discord.
+
+### 3.4. Giao diện Apple Music Lyrics & Tối ưu Riêng cho iPad / iPhone
+- **Mặc định trên iOS** (`DataStoreManagerImpl.kt`, `LyricsFlowBackground.kt`, `SettingsViewModel.kt`): `NOW_PLAYING_STYLE_APPLE_MUSIC`, `LYRICS_STYLE_APPLE_MUSIC`, `LIQUID_GLASS = TRUE`, `ANIMATED_LYRICS_BACKGROUND = TRUE`.
+- **Lời bài hát Apple Music** (`AppleMusicLyricsLines.kt`, `LyricsView.kt`):
+  - Dùng `BlurredEdgeTreatment.Rectangle` trên iOS (tránh rách cạnh Skiko), phóng nhẹ kiểu lò xo `1.032f` trên dòng đang hát, chữ chạy sáng từng từ + nâng ký tự, dấu 3 chấm `• • •` cho nhạc dạo đầu và giang tấu dài trên cả `RICH_SYNCED` & `LINE_SYNCED`.
+  - Hỗ trợ `LocalAppleMusicLyricsScale` (iPad Split `1.20f` ~34sp, iPad Portrait `1.12f` ~31sp, iPhone `1.0f` 28sp).
+- **Tách riêng giao diện iPad & iPhone** (`App.kt`, `NowPlayingContentAppleMusic.kt`, `AppleMusicShared.kt`, `AppleMusicLyricsView.kt`, `AppleMusicQueueView.kt`):
+  - **iPad (`>= 600dp`)**: `AppNavigationRail` bên trái + capsule `MiniPlayer` nổi. Khi mở Now Playing sẽ mở toàn màn hình (`useSideNowPlayingPanel = isTabletLandscape && getPlatform() != Platform.iOS`). Trên iPad ngang (`>= 760dp`), chế độ **Lyrics** / **Queue** hiển thị **Split View 2 cột** (`AppleMusicIpadLayout`: trái 43% bìa đĩa + điều khiển cố định, phải 57% lời bài hát hoặc hàng chờ toàn chiều cao).
+  - **iPhone (`< 600dp`)**: Thanh điều hướng gấp gọn Liquid Glass + MiniPlayer tích hợp (`useFoldingBar`), bố cục dọc Apple Music chuẩn với khoảng đệm Dynamic Island/status bar và khôi phục đầy đủ thanh tua/nút phát/âm lượng (`getPlatform() != Platform.Desktop`).
+
+### 3.5. CI/CD & Tự động đồng bộ Upstream
+- `.github/workflows/ios-ipa.yml`: Tự động build `EzHarmony-iOS.ipa` trên `macos-15` khi push lên `main`/`dev`, `workflow_dispatch`, hoặc tag `v*` (tự đính kèm `.ipa` vào GitHub Release).
+- `.github/workflows/upstream-sync.yml` + `.github/upstream-release.txt`:
+  - Chạy mỗi **6 giờ** (hoặc chạy tay `workflow_dispatch`) kiểm tra `https://api.github.com/repos/maxrave-dev/simpmusic/releases/latest`.
+  - Khi có bản phát hành mới: tự động `git merge`, bảo vệ cây iOS & icon, chạy `scripts/apply-ezharmony-branding.sh`, nâng `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION`, cập nhật tự động `handoff.md`, kiểm tra biên dịch `iosArm64` + `jvmTest`.
+  - Nếu biên dịch xanh: đẩy lên `dev`, tạo tag `<upstream_tag>-ios.1` + Pre-release và chạy ngay job `macos-15` build + đính kèm `EzHarmony-iOS.ipa`. Nếu có xung đột/lỗi biên dịch: đẩy nhánh `sync/upstream-<tag>` và tự mở GitHub Issue báo chi tiết.
+
+---
+
+## 4. Lệnh Build & Kiểm tra nhanh
 
 ```bash
-# 1. Kiểm tra biên dịch Kotlin iOS (chạy được trên cả Linux & macOS)
-./gradlew :composeApp:compileKotlinIosArm64 :composeApp:compileKotlinIosSimulatorArm64 --no-configuration-cache
+# 1. Unit test + biên dịch JVM & Kotlin/Native iOS (chạy được trên Linux 8GB RAM)
+./gradlew :kotlinYtmusicScraper:jvmTest :composeApp:compileKotlinJvm \
+  :kotlinYtmusicScraper:compileKotlinIosArm64 :data:compileKotlinIosArm64 :composeApp:compileKotlinIosArm64 \
+  -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseG1GC" \
+  -Dkotlin.daemon.jvmargs="-Xmx2048m" \
+  -Dkotlin.native.jvmArgs="-Xmx4096m" \
+  --no-configuration-cache
 
-# 2. Kiểm tra hồi quy Desktop / JVM
-./gradlew :composeApp:compileKotlinJvm --no-configuration-cache
+# 2. Áp lại toàn bộ thương hiệu EzHarmony / danpropc sau khi sửa chuỗi hoặc merge upstream
+./scripts/apply-ezharmony-branding.sh
 
-# 3. (Trên macOS) Biên dịch Release Xcode & xuất file unsigned SimpMusic-iOS.ipa + tự kiểm định cấu trúc
-./scripts/build-ios-ipa.sh
-
-# 4. Kiểm định lại một file .ipa bất kỳ (chạy được trên cả Linux & macOS)
-./scripts/build-ios-ipa.sh --verify-only dist/SimpMusic-iOS.ipa
+# 3. (Trên macOS) Build & kiểm định unsigned EzHarmony-iOS.ipa
+./scripts/build-ios-ipa.sh dist/EzHarmony-iOS.ipa
 ```
 
 ---
 
-## 5. Danh sách hạng mục có thể phát triển tiếp (Backlog giai đoạn tiếp theo)
-
-Các tính năng cốt lõi (UI Compose, DB Room, DataStore, Ktor Darwin, trích xuất YouTube Music, phát nhạc nền `AVQueuePlayer`, crossfade/gapless, tốc độ phát, Lock Screen / Control Center, video `AVPlayerLayer` và CI xuất `.ipa`) đều đã hoàn chỉnh. Nếu muốn mở rộng thêm cho iOS ở các phiên tới, có thể ưu tiên theo thứ tự sau:
+## 5. Hạng mục có thể phát triển tiếp (Backlog)
 
 1. **Tải nhạc Offline thực tế trên iOS (`DownloadHandler` & `CacheRepository`)**:
-   - Hiện tại `Loader.ios.kt` đang gắn bản no-op cho `DownloadHandler` và `CacheRepository` (trong khi `IosAvMediaPlayer.kt` đã viết sẵn nhánh ưu tiên đọc đường dẫn file cục bộ từ `songRepository.getDownloadedVideoIdListFromListVideoIdAsFlow` / `downloadPath`).
-   - Có thể triển khai `IosDownloadHandlerImpl` tải file MP4/M4A qua `ktor-client-darwin` lưu vào `NSDocumentDirectory/downloads/<videoId>.m4a` và cập nhật trạng thái vào Room DB để nghe offline hoàn toàn.
-2. **Đăng nhập YouTube Music / Spotify / Discord bằng `WKWebView` trên iOS** *(đã triển khai)*:
-   - `Cookies.ios.kt` đã bọc `WKWebView` qua `UIKitView` (User-Agent Safari, snapshot cookie từ `WKHTTPCookieStore` gồm cả HttpOnly cho YouTube Music / Spotify, script trích xuất token cho Discord) và liên kết `-framework WebKit` trong `project.pbxproj`; `Loader.ios.kt` đã đăng ký `LibrarySyncRepository` no-op để mở màn Cài đặt và Đăng nhập không bị lỗi Koin.
-3. **Picture-in-Picture (PiP) cho Video nhạc trên iOS**:
-   - Tích hợp `AVPictureInPictureController(playerLayer:)` vào `MediaPlayerView.ios.kt` khi `shouldPip == true`.
-4. **Nhận diện bài hát xung quanh trên iOS (`SongRecognition.ios.kt`)**:
-   - Bọc `AVAudioEngine` thu đoạn âm thanh ngắn từ microphone (quyền `NSMicrophoneUsageDescription` đã khai báo sẵn trong `Info.plist`) hoặc dùng `ShazamKit` (`SHManagedSession`).
-5. **Đồng bộ nhánh `main` và `dev`**:
-   - Nhánh `dev` hiện có thêm commit tối ưu tốc độ link Release (`586ba1e9` — giảm thời gian link Release bằng cách thêm `EscapeAnalysis` vào `-Xdisable-phases` và dùng `-Xllvm-lto-passes=default<O1>`). Có thể merge/fast-forward `dev` sang `main` để cả 2 nhánh dùng chung cấu hình nhanh nhất.
+   - Thay bản no-op trong `Loader.ios.kt` bằng `IosDownloadHandlerImpl` tải file M4A/MP4 (hoặc HLS `AVAssetDownloadURLSession`) lưu vào `NSDocumentDirectory/Downloads/` và cập nhật Room DB.
+2. **Picture-in-Picture (PiP) cho Video nhạc trên iOS**:
+   - Tích hợp `AVPictureInPictureController(playerLayer:)` vào `MediaPlayerView.ios.kt`.
+3. **Nhận diện bài hát xung quanh trên iOS (`SongRecognition.ios.kt`)**:
+   - Bọc `AVAudioEngine` hoặc `ShazamKit` (`SHManagedSession`).
+4. **Đồng bộ nhánh `dev` sang `main`**:
+   - Khi người dùng xác nhận bản `v2.7.0-ezharmony.1` chạy ổn định trên iPad & iPhone thật, có thể fast-forward `dev` sang `main`.

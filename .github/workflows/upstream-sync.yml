@@ -193,6 +193,13 @@ jobs:
               RELEASE_TAG="${UPSTREAM_TAG}-ios.${N}"
             done
 
+            # Automatically update handoff.md so any future AI account/session has the latest release state
+            TODAY="$(date -u +%Y-%m-%d)"
+            SHORT_SHA="$(git rev-parse --short HEAD)"
+            python3 scripts/update-handoff-release.py "$TODAY" "$RELEASE_TAG" "$UPSTREAM_TAG" "$SHORT_SHA"
+            git add handoff.md
+            git commit --amend --no-edit
+
             git push origin "HEAD:dev"
             git tag "$RELEASE_TAG" HEAD
             git push origin "$RELEASE_TAG"
