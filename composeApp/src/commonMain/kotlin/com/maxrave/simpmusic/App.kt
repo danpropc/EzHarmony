@@ -969,7 +969,7 @@ fun App(
                                 onClick = {
                                     shouldShowUpdateDialog = false
                                     viewModel.showedUpdateDialog = false
-                                    openUrl("https://github.com/danpropc/SimpMusicPort/releases")
+                                    openUrl("https://github.com/danpropc/EzMusic/releases")
                                 },
                             ) {
                                 Text(

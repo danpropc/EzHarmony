@@ -2760,18 +2760,18 @@ fun SettingScreen(
                 SettingGroup(
                     title = stringResource(Res.string.backup),
                     footer = {
-                        val beforeUrl = stringResource(Res.string.import_data_intro).substringBefore("https://github.com/danpropc/SimpMusicPort")
-                        val afterUrl = stringResource(Res.string.import_data_intro).substringAfter("https://github.com/danpropc/SimpMusicPort")
+                        val beforeUrl = stringResource(Res.string.import_data_intro).substringBefore("https://github.com/danpropc/EzMusic")
+                        val afterUrl = stringResource(Res.string.import_data_intro).substringAfter("https://github.com/danpropc/EzMusic")
                         Text(
                             buildAnnotatedString {
                                 append(beforeUrl)
                                 withLink(
                                     LinkAnnotation.Url(
-                                        "https://github.com/danpropc/SimpMusicPort",
+                                        "https://github.com/danpropc/EzMusic",
                                         TextLinkStyles(style = SpanStyle(color = MaterialTheme.colorScheme.primary)),
                                     ),
                                 ) {
-                                    append("https://github.com/danpropc/SimpMusicPort")
+                                    append("https://github.com/danpropc/EzMusic")
                                 }
                                 append(afterUrl)
                             },
@@ -2983,9 +2983,9 @@ fun SettingScreen(
                     )
                     SettingItem(
                         title = stringResource(Res.string.github),
-                        subtitle = "danpropc/SimpMusicPort",
+                        subtitle = "danpropc/EzMusic",
                         onClick = {
-                            uriHandler.openUri("https://github.com/danpropc/SimpMusicPort")
+                            uriHandler.openUri("https://github.com/danpropc/EzMusic")
                         },
                     )
                     SettingItem(

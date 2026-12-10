@@ -35,7 +35,7 @@ class DiscordRPC(
             buttons =
                 listOf(
                     "Listen on SimpMusic" to "https://simpmusic.org/app/watch?v=${song.videoId}",
-                    "Visit EzHarmony" to "https://github.com/danpropc/SimpMusicPort",
+                    "Visit EzHarmony" to "https://github.com/danpropc/EzMusic",
                 ),
             type = Type.LISTENING,
             since = currentTime,

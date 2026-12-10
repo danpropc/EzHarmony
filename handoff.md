@@ -2,8 +2,8 @@
 
 > **Cập nhật lần cuối:** `2026-12-10`  
 > **Tên ứng dụng:** `EzHarmony` (`PRODUCT_BUNDLE_IDENTIFIER = com.danpropc.ezharmony`)  
-> **Repository chính thức:** https://github.com/danpropc/SimpMusicPort  
-> **Bản phát hành mới nhất:** [`v2.7.0-ezharmony.1`](https://github.com/danpropc/SimpMusicPort/releases/tag/v2.7.0-ezharmony.1) (nhánh `dev`, commit `41bbad0`, đồng bộ từ upstream `v2.7.0`)  
+> **Repository chính thức:** https://github.com/danpropc/EzMusic  
+> **Bản phát hành mới nhất:** [`v2.7.0-ezharmony.1`](https://github.com/danpropc/EzMusic/releases/tag/v2.7.0-ezharmony.1) (nhánh `dev`, commit `41bbad0`, đồng bộ từ upstream `v2.7.0`)  
 > **Artifact iOS xuất ra:** `EzHarmony-iOS.ipa` (unsigned — tương thích AltStore / SideStore / Sideloadly / TrollStore / Feather / ESign)
 
 > [!IMPORTANT]
@@ -16,19 +16,19 @@
 
 | Phiên bản / Tag | Commit (`dev`) | Trạng thái CI (`macos-15`) | Tóm tắt thay đổi chính |
 | :--- | :--- | :--- | :--- |
-| **[`v2.7.0-ezharmony.1`](https://github.com/danpropc/SimpMusicPort/releases/tag/v2.7.0-ezharmony.1)** | `41bbad0` | Đang build ([Run #48557164376](https://github.com/danpropc/SimpMusicPort/actions/runs/48557164376)) | Đổi thương hiệu sang **EzHarmony** (`com.danpropc.ezharmony`, `EzHarmony-iOS.ipa`) & **danpropc**, đổi AppIcon 1024×1024 mới, mặc định lời bài hát & giao diện **Apple Music** trên iOS (hiệu ứng spring + blur Skiko sạch + dấu `• • •` nhạc dạo), tách 2 giao diện **iPad Split-View** & **iPhone**, sửa lỗi không tự động chuyển bài tiếp theo (`sameItem()` ObjC equality + `startStatusMonitor`), thêm workflow tự đồng bộ upstream `upstream-sync.yml`. |
-| **[`v2.7.0-ios-beta.2`](https://github.com/danpropc/SimpMusicPort/releases/tag/v2.7.0-ios-beta.2)** | `c826c0b` | **SUCCESS** ✅ ([Run #48376692180](https://github.com/danpropc/SimpMusicPort/actions/runs/48376692180)) | Sửa lỗi phát bài không ra tiếng trên iOS: trích xuất & ưu tiên luồng âm thanh **HLS VOD chuẩn Apple (`itag 234` 128kbps AAC-LC ADTS / `233` 48kbps HE-AAC)** từ `VISIONOS`/`IOS` `hlsManifestUrl` thay vì đưa `ftypdash` (`itag 140`/`139`) trực tiếp cho `AVPlayer`; thêm `startStatusMonitor()` bắt lỗi `AVPlayerItemStatusFailed` ngay cả khi `time == 0`; lọc bỏ cache `ftypdash` cũ và sửa race huỷ 3 lần `loadJob`. |
-| **[`v2.7.0-ios-beta.1`](https://github.com/danpropc/SimpMusicPort/releases/tag/v2.7.0-ios-beta.1)** | `0f1f73c` | **SUCCESS** ✅ ([Run #48224914305](https://github.com/danpropc/SimpMusicPort/actions/runs/48224914305)) | Sửa văng app khi mở Cài đặt & Đăng nhập (bind `LibrarySyncRepository` no-op trong `Loader.ios.kt`, ẩn nhóm sync Android/Desktop trên iOS); triển khai đăng nhập YouTube Music / Spotify / Discord bằng `WKWebView` thật (`Cookies.ios.kt` + `-framework WebKit`); tích hợp bản sửa `STREAM_RESOLUTION_FAILED` (`9ea224e`). |
-| *Base Port (`dev`)* | `9ea224e` / `586ba1e` | **SUCCESS** ✅ ([Run #48100184006](https://github.com/danpropc/SimpMusicPort/actions/runs/48100184006)) | Sửa `STREAM_RESOLUTION_FAILED` khi chưa đăng nhập (tự lấy `visitorData` từ mảng lồng `sw.js_data` / `/youtubei/v1/visitor_id`, không gửi `"visitorData": ""`, không dừng trước `Extractor`); tối ưu link Release LTO `-Xllvm-lto-passes=default<O1>`. |
+| **[`v2.7.0-ezharmony.1`](https://github.com/danpropc/EzMusic/releases/tag/v2.7.0-ezharmony.1)** | `41bbad0` | Đang build ([Run #48557164376](https://github.com/danpropc/EzMusic/actions/runs/48557164376)) | Đổi thương hiệu sang **EzHarmony** (`com.danpropc.ezharmony`, `EzHarmony-iOS.ipa`) & **danpropc**, đổi AppIcon 1024×1024 mới, mặc định lời bài hát & giao diện **Apple Music** trên iOS (hiệu ứng spring + blur Skiko sạch + dấu `• • •` nhạc dạo), tách 2 giao diện **iPad Split-View** & **iPhone**, sửa lỗi không tự động chuyển bài tiếp theo (`sameItem()` ObjC equality + `startStatusMonitor`), thêm workflow tự đồng bộ upstream `upstream-sync.yml`. |
+| **[`v2.7.0-ios-beta.2`](https://github.com/danpropc/EzMusic/releases/tag/v2.7.0-ios-beta.2)** | `c826c0b` | **SUCCESS** ✅ ([Run #48376692180](https://github.com/danpropc/EzMusic/actions/runs/48376692180)) | Sửa lỗi phát bài không ra tiếng trên iOS: trích xuất & ưu tiên luồng âm thanh **HLS VOD chuẩn Apple (`itag 234` 128kbps AAC-LC ADTS / `233` 48kbps HE-AAC)** từ `VISIONOS`/`IOS` `hlsManifestUrl` thay vì đưa `ftypdash` (`itag 140`/`139`) trực tiếp cho `AVPlayer`; thêm `startStatusMonitor()` bắt lỗi `AVPlayerItemStatusFailed` ngay cả khi `time == 0`; lọc bỏ cache `ftypdash` cũ và sửa race huỷ 3 lần `loadJob`. |
+| **[`v2.7.0-ios-beta.1`](https://github.com/danpropc/EzMusic/releases/tag/v2.7.0-ios-beta.1)** | `0f1f73c` | **SUCCESS** ✅ ([Run #48224914305](https://github.com/danpropc/EzMusic/actions/runs/48224914305)) | Sửa văng app khi mở Cài đặt & Đăng nhập (bind `LibrarySyncRepository` no-op trong `Loader.ios.kt`, ẩn nhóm sync Android/Desktop trên iOS); triển khai đăng nhập YouTube Music / Spotify / Discord bằng `WKWebView` thật (`Cookies.ios.kt` + `-framework WebKit`); tích hợp bản sửa `STREAM_RESOLUTION_FAILED` (`9ea224e`). |
+| *Base Port (`dev`)* | `9ea224e` / `586ba1e` | **SUCCESS** ✅ ([Run #48100184006](https://github.com/danpropc/EzMusic/actions/runs/48100184006)) | Sửa `STREAM_RESOLUTION_FAILED` khi chưa đăng nhập (tự lấy `visitorData` từ mảng lồng `sw.js_data` / `/youtubei/v1/visitor_id`, không gửi `"visitorData": ""`, không dừng trước `Extractor`); tối ưu link Release LTO `-Xllvm-lto-passes=default<O1>`. |
 
 ---
 
 ## 2. Hướng dẫn Tiếp nhận nhanh cho Phiên AI mới
 
-1. Kết nối trực tiếp GitHub repo **`danpropc/SimpMusicPort`** vào Workspace dự án (để VM có sẵn quyền `git push` và `gh` CLI).
+1. Kết nối trực tiếp GitHub repo **`danpropc/EzMusic`** vào Workspace dự án (để VM có sẵn quyền `git push` và `gh` CLI).
 2. Nhánh làm việc chính cho bản port iOS là **`dev`** (nhánh `main` hiện vẫn ở mốc cũ `1ef76b1` — chỉ merge sang `main` khi người dùng yêu cầu).
 3. Prompt mẫu để tiếp tục không cần giải thích lại:
-   > *"Đọc kỹ `handoff.md` ở gốc repo `danpropc/SimpMusicPort`, kiểm tra `git log -n 5 origin/dev`, sau đó làm yêu cầu sau: [...]. Nhớ cập nhật `handoff.md` sau khi phát hành."*
+   > *"Đọc kỹ `handoff.md` ở gốc repo `danpropc/EzMusic`, kiểm tra `git log -n 5 origin/dev`, sau đó làm yêu cầu sau: [...]. Nhớ cập nhật `handoff.md` sau khi phát hành."*
 
 ### Lưu ý môi trường máy ảo Linux (Cloud Devbox ~8 GB RAM)
 - **KHÔNG sửa `gradle.properties`** (file này đặt `-Xmx10240m` dành cho runner CI `macos-15` 14 GB RAM). Khi chạy Gradle cục bộ trên máy ảo Linux 8 GB RAM, luôn truyền cờ CLI:
@@ -55,7 +55,7 @@
   - `iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png`: Icon 1024×1024 RGB không alpha mới (đồng bộ cùng `composeApp/src/commonMain/composeResources/drawable/app_icon.png` và `circle_app_icon.png`).
   - `iosApp/iosApp.xcodeproj/project.pbxproj`: Liên kết đầy đủ system frameworks gồm `AVFoundation`, `AVFAudio`, `MediaPlayer`, `CoreMedia`, `WebKit`, `CoreImage`, `CoreGraphics`, `CoreText`, `QuartzCore`, `Metal`, `Security`, `CFNetwork`, `-lsqlite3`, `-lcompression`, `-lc++`, `-lz`, `-lbz2`.
 - **Overlay thương hiệu (`scripts/apply-ezharmony-branding.sh`)**:
-  - Script chạy lại được (idempotent), áp tên **EzHarmony** & tác giả/repo **danpropc** (`https://github.com/danpropc/SimpMusicPort`) lên `app_name.xml`, toàn bộ `values*/strings.xml`, `SettingScreen.kt`, `CreditScreen.kt`, `EndOfPage.kt`, `ReviewDialog.kt`, `UnofficialBuildScreen.kt`, `ListeningReceipt.kt`, `Ytmusic.kt` (update checker), `UpdateRepositoryImpl.kt`, `DiscordRpc.kt`, `kizzy/DiscordRPC.kt`.
+  - Script chạy lại được (idempotent), áp tên **EzHarmony** & tác giả/repo **danpropc** (`https://github.com/danpropc/EzMusic`) lên `app_name.xml`, toàn bộ `values*/strings.xml`, `SettingScreen.kt`, `CreditScreen.kt`, `EndOfPage.kt`, `ReviewDialog.kt`, `UnofficialBuildScreen.kt`, `ListeningReceipt.kt`, `Ytmusic.kt` (update checker), `UpdateRepositoryImpl.kt`, `DiscordRpc.kt`, `kizzy/DiscordRPC.kt`.
   - **Cố tình giữ nguyên:** `LICENSE` (GNU GPL v3.0 — bắt buộc theo giấy phép), package Kotlin nội bộ `com.maxrave.*`, và các dependency JitPack (`com.github.maxrave-dev:PipePipeExtractor`, `BravePipeExtractor`) để biên dịch Gradle không hỏng và quá trình tự đồng bộ upstream từ `maxrave-dev/simpmusic` không xung đột.
 
 ### 3.2. Trình phát nhạc iOS (`AVQueuePlayer`), Trích xuất Stream & Sửa lỗi phát

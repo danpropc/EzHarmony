@@ -28,13 +28,13 @@ def main() -> None:
     )
     text = re.sub(
         r"> \*\*Bản phát hành mới nhất:\*\* .*",
-        f"> **Bản phát hành mới nhất:** [`{rel_tag}`](https://github.com/danpropc/SimpMusicPort/releases/tag/{rel_tag}) (nhánh `dev`, commit `{sha}`, đồng bộ từ upstream `{up_tag}`)",
+        f"> **Bản phát hành mới nhất:** [`{rel_tag}`](https://github.com/danpropc/EzMusic/releases/tag/{rel_tag}) (nhánh `dev`, commit `{sha}`, đồng bộ từ upstream `{up_tag}`)",
         text,
         count=1,
     )
 
     row = (
-        f"| **[`{rel_tag}`](https://github.com/danpropc/SimpMusicPort/releases/tag/{rel_tag})** "
+        f"| **[`{rel_tag}`](https://github.com/danpropc/EzMusic/releases/tag/{rel_tag})** "
         f"| `{sha}` | Auto-sync CI | {summary} |\n"
     )
     marker = "| :--- | :--- | :--- | :--- |\n"

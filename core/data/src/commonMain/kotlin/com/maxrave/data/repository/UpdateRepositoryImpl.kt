@@ -46,7 +46,7 @@ internal class UpdateRepositoryImpl(
                                 body =
                                     $$"""
                                     ### Update via F-Droid, changelogs: 
-                                    - https://github.com/danpropc/SimpMusicPort/releases
+                                    - https://github.com/danpropc/EzMusic/releases
                                     """.trimIndent(),
                             ),
                         ),

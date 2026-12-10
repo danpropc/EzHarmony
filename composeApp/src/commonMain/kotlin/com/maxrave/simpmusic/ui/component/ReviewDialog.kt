@@ -43,7 +43,7 @@ fun ReviewDialog(
         confirmButton = {
             TextButton(onClick = {
                 onDoneReview.invoke()
-                uriHandler.openUri("https://github.com/danpropc/SimpMusicPort")
+                uriHandler.openUri("https://github.com/danpropc/EzMusic")
             }) {
                 Text(
                     stringResource(Res.string.give_a_star),
@@ -77,12 +77,12 @@ fun ReviewDialog(
                         append(stringResource(Res.string.if_you_enjoy_using_simpmusic_star_simpmusic_on_github_or_leave_a_review_on))
                         withLink(
                             LinkAnnotation.Url(
-                                "https://github.com/danpropc/SimpMusicPort",
+                                "https://github.com/danpropc/EzMusic",
                                 TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline, color = seed)),
                             ) {
                                 onDoneReview.invoke()
                                 onDismissRequest.invoke()
-                                uriHandler.openUri("https://github.com/danpropc/SimpMusicPort")
+                                uriHandler.openUri("https://github.com/danpropc/EzMusic")
                             },
                         ) {
                             append(" GitHub")
@@ -93,12 +93,12 @@ fun ReviewDialog(
                         append(stringResource(Res.string.if_you_love_my_work_consider).removeSurrounding("\"").trimEnd() + " ")
                         withLink(
                             LinkAnnotation.Url(
-                                "https://github.com/danpropc/SimpMusicPort",
+                                "https://github.com/danpropc/EzMusic",
                                 TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline, color = seed)),
                             ) {
                                 onDoneReview.invoke()
                                 onDismissRequest.invoke()
-                                uriHandler.openUri("https://github.com/danpropc/SimpMusicPort")
+                                uriHandler.openUri("https://github.com/danpropc/EzMusic")
                             },
                         ) {
                             append(stringResource(Res.string.buying_me_a_coffee))
