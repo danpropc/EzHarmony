@@ -54,7 +54,13 @@ internal fun rememberAnimatedLyricsBackground(): Boolean {
     val dataStoreManager = koinInject<DataStoreManager>()
     val setting by remember(dataStoreManager) { dataStoreManager.getString(ANIMATED_LYRICS_BACKGROUND_KEY) }
         .collectAsStateWithLifecycle(null)
-    return setting == DataStoreManager.TRUE && isLyricsBlurSupported()
+    val enabled =
+        if (com.maxrave.simpmusic.getPlatform() == com.maxrave.simpmusic.Platform.iOS) {
+            setting != DataStoreManager.FALSE
+        } else {
+            setting == DataStoreManager.TRUE
+        }
+    return enabled && isLyricsBlurSupported()
 }
 
 /**

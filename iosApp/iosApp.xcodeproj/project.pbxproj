@@ -14,7 +14,7 @@
 
 /* Begin PBXFileReference section */
 		2152FB032600AC8F00CF470E /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
-		7555FF7F242A565900829871 /* SimpMusic.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SimpMusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7555FF7F242A565900829871 /* EzHarmony.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EzHarmony.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7555FF82242A565900829871 /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		7555FF84242A565900829871 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		7555FF86242A565B00829871 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -52,7 +52,7 @@
 		7555FF80242A565900829871 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				7555FF7F242A565900829871 /* SimpMusic.app */,
+				7555FF7F242A565900829871 /* EzHarmony.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -86,7 +86,7 @@
 			);
 			name = iosApp;
 			productName = iosApp;
-			productReference = 7555FF7F242A565900829871 /* SimpMusic.app */;
+			productReference = 7555FF7F242A565900829871 /* EzHarmony.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */

@@ -2,18 +2,22 @@ package com.maxrave.simpmusic.ui.component
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
@@ -24,6 +28,12 @@ import com.maxrave.simpmusic.Platform
 import com.maxrave.simpmusic.getPlatform
 import com.maxrave.simpmusic.ui.theme.typo
 import kotlin.math.abs
+
+/**
+ * Multiplier applied to Apple Music lyrics typography so iPad renders spacious ~33sp lyrics
+ * while iPhone keeps crisp 28sp lyrics without duplicating the renderer.
+ */
+internal val LocalAppleMusicLyricsScale = compositionLocalOf { 1f }
 
 /**
  * Apple Music renders EVERY lyric line at the same size — what separates the line being sung from
@@ -180,7 +190,8 @@ fun Modifier.appleMusicLyricFocus(
             distanceFromCurrent < 0 -> abs(distanceFromCurrent) + 1
             else -> distanceFromCurrent
         }
-    val fontSizeDp = with(LocalDensity.current) { AppleMusicLyricFontSize.toDp() }
+    val scaleMultiplier = LocalAppleMusicLyricsScale.current
+    val fontSizeDp = with(LocalDensity.current) { (AppleMusicLyricFontSize * scaleMultiplier).toDp() }
     val targetBlur: Dp =
         if (!blurEnabled || allLinesCurrent || !hasActiveLine || distanceFromCurrent == 0) {
             0.dp
@@ -199,29 +210,36 @@ fun Modifier.appleMusicLyricFocus(
             distanceFromCurrent == 0 -> ACTIVE_LINE_ALPHA
             else -> (1f - distance * ALPHA_FALLOFF_PER_LINE).coerceAtLeast(MIN_LINE_ALPHA)
         }
+    val targetScale =
+        if (!allLinesCurrent && hasActiveLine && distanceFromCurrent == 0) {
+            1.032f
+        } else {
+            1f
+        }
 
     val blurRadius by animateDpAsState(targetValue = targetBlur, animationSpec = tween(400), label = "appleMusicLyricBlur")
     val lineAlpha by animateFloatAsState(targetValue = targetAlpha, animationSpec = tween(400), label = "appleMusicLyricAlpha")
+    val lineScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 340f),
+        label = "appleMusicLyricScale",
+    )
 
     // alpha BEFORE blur: blurring an already-faded line keeps the two effects independent, whereas
     // fading a blurred layer washes the blur out into a flat smear.
     return this
+        .graphicsLayer {
+            scaleX = lineScale
+            scaleY = lineScale
+            transformOrigin = TransformOrigin(0f, 0.5f)
+        }
         .alpha(lineAlpha)
         .then(
             if (blurRadius > 0.dp) {
-                // Unbounded, NOT the default, on Android. blur(radius) alone uses
-                // BlurredEdgeTreatment.Rectangle, which clips the blur to the line's own bounds —
-                // so the softened glyphs get sliced off square at the edges and the line reads as a
-                // smudged block rather than an out-of-focus word. Unbounded lets the blur bleed
-                // past the bounds, which is what makes it look like depth of field.
-                //
-                // Desktop cannot have that. Each line is a LazyColumn item and skiko clips an item
-                // to its own bounds, so the part Unbounded deliberately paints outside gets sliced
-                // off at the item boundary — a hard horizontal tear across the line below the one
-                // being sung. Rectangle keeps every pixel inside the item, which is what that clip
-                // wants. The trade is softer-looking edges, only on lines already out of focus.
+                // Skiko (Desktop & iOS) clips LazyColumn items to their bounds, so Unbounded gets
+                // sliced horizontally across adjacent lines. Rectangle keeps blur cleanly inside.
                 val edge =
-                    if (getPlatform() == Platform.Desktop) {
+                    if (getPlatform() != Platform.Android) {
                         BlurredEdgeTreatment.Rectangle
                     } else {
                         BlurredEdgeTreatment.Unbounded
@@ -250,16 +268,17 @@ fun AppleMusicLyricsLineItem(
     romanizedWords: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    val scale = LocalAppleMusicLyricsScale.current
     Column(modifier = modifier.fillMaxWidth()) {
-        Spacer(modifier = Modifier.height(AppleMusicLyricGap))
+        Spacer(modifier = Modifier.height(AppleMusicLyricGap * scale))
         LyricText(
             text = originalWords,
             modifier = Modifier.fillMaxWidth(),
             color = if (isCurrent) Color.White else AppleMusicInactiveLineColor,
             style =
                 typo().headlineLarge.copy(
-                    fontSize = AppleMusicLyricFontSize,
-                    lineHeight = AppleMusicLyricLineHeight,
+                    fontSize = AppleMusicLyricFontSize * scale,
+                    lineHeight = AppleMusicLyricLineHeight * scale,
                 ),
         )
         if (romanizedWords != null) {
@@ -270,8 +289,8 @@ fun AppleMusicLyricsLineItem(
                 modifier = Modifier.fillMaxWidth(),
                 style =
                     typo().bodyMedium.copy(
-                        fontSize = AppleMusicSubLineFontSize,
-                        lineHeight = AppleMusicSubLineHeight,
+                        fontSize = AppleMusicSubLineFontSize * scale,
+                        lineHeight = AppleMusicSubLineHeight * scale,
                     ),
                 // Follows the line's own state exactly as the translation does: readable white-ish
                 // on the sung line, the same grey as the lyric everywhere else.
@@ -286,8 +305,8 @@ fun AppleMusicLyricsLineItem(
                 modifier = Modifier.fillMaxWidth(),
                 style =
                     typo().bodyMedium.copy(
-                        fontSize = AppleMusicSubLineFontSize,
-                        lineHeight = AppleMusicSubLineHeight,
+                        fontSize = AppleMusicSubLineFontSize * scale,
+                        lineHeight = AppleMusicSubLineHeight * scale,
                     ),
                 // The colour still follows the line's own state; AMLL carries the whole sub-line at
                 // a flat 0.3 opacity on top of that, which is applied as a modifier so it composes
@@ -295,6 +314,6 @@ fun AppleMusicLyricsLineItem(
                 color = if (isCurrent) AppleMusicTranslatedColor else AppleMusicInactiveLineColor,
             )
         }
-        Spacer(modifier = Modifier.height(AppleMusicLyricGap))
+        Spacer(modifier = Modifier.height(AppleMusicLyricGap * scale))
     }
 }

@@ -537,6 +537,10 @@ fun App(
     }
     val isTablet = windowSize.isWidthAtLeastBreakpoint(WIDTH_DP_MEDIUM_LOWER_BOUND)
     val isTabletLandscape = isTablet && currentOrientation() == Orientation.LANDSCAPE
+    // On iPad, opening Now Playing presents the dedicated full-screen iPad Split-View player
+    // (artwork + controls on the left, live Apple Music Lyrics / Queue on the right) rather than
+    // squeezing the player into a narrow 35% side column.
+    val useSideNowPlayingPanel = isTabletLandscape && getPlatform() != Platform.iOS
 
     AppTheme(
         themeMode = themeMode,
@@ -587,9 +591,9 @@ fun App(
                         enter = fadeIn() + slideInHorizontally(),
                         exit = fadeOut(),
                     ) {
-                        // On Android both materials go through the folding bar, which draws the mini
-                        // player itself. Desktop keeps the always-open flat bar under its own one.
-                        val useFoldingBar = getPlatform() == Platform.Android || isLiquidGlassEnabled == TRUE
+                        // On Android and iPhone (iOS), both materials go through the folding bar, which draws
+                        // the mini player itself. Desktop keeps the always-open flat bar under its own one.
+                        val useFoldingBar = getPlatform() != Platform.Desktop || isLiquidGlassEnabled == TRUE
                         Column {
                             AnimatedVisibility(
                                 isShowMiniPlayer && !useFoldingBar && isLiquidGlassEnabled == DataStoreManager.FALSE,
@@ -822,7 +826,7 @@ fun App(
                                 tabletMiniPlayer(Modifier.padding(innerPadding).align(Alignment.BottomCenter))
                             }
                         }
-                        if (isTablet && isTabletLandscape && !isInFullscreen) {
+                        if (isTablet && useSideNowPlayingPanel && !isInFullscreen) {
                             AnimatedVisibility(
                                 isShowNowPlaylistScreen,
                                 enter = expandHorizontally() + fadeIn(),
@@ -902,7 +906,7 @@ fun App(
                     }
                 }
 
-                if (isShowNowPlaylistScreen && !isTabletLandscape) {
+                if (isShowNowPlaylistScreen && !useSideNowPlayingPanel) {
                     ForceDarkContent {
                         NowPlayingScreen(
                             navController = navController,
@@ -965,7 +969,7 @@ fun App(
                                 onClick = {
                                     shouldShowUpdateDialog = false
                                     viewModel.showedUpdateDialog = false
-                                    openUrl("https://simpmusic.org/download")
+                                    openUrl("https://github.com/danpropc/SimpMusicPort/releases")
                                 },
                             ) {
                                 Text(

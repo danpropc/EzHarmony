@@ -249,34 +249,55 @@ private data class DisplayLines(
  * Rich sync only. It is the one format that records where a line STOPS, so it is the one format
  * that can tell a real pause from a line whose end was simply never written down.
  */
+private const val INTRO_INTERLUDE_MIN_MS = 5_000L
+private const val LINE_SYNCED_INTERLUDE_GAP_MS = 8_000L
+private const val LINE_SYNCED_INTERLUDE_HOLD_MS = 4_000L
+
 private fun buildDisplayLines(
     lines: List<Line>?,
     syncType: String?,
 ): DisplayLines {
     val source = lines.orEmpty()
-    if (syncType != "RICH_SYNCED" || source.size < 2) return DisplayLines(source, emptySet())
+    if ((syncType != "RICH_SYNCED" && syncType != "LINE_SYNCED") || source.isEmpty()) {
+        return DisplayLines(source, emptySet())
+    }
 
-    val out = ArrayList<Line>(source.size)
+    val out = ArrayList<Line>(source.size + 4)
     val inserted = mutableSetOf<Int>()
+
+    // Musical intro before the first vocal line (Apple Music's signature pulsing 3 dots).
+    val firstStartMs = source.first().startTimeMs.toLongOrNull() ?: 0L
+    if (firstStartMs >= INTRO_INTERLUDE_MIN_MS) {
+        interludeLine(500L, firstStartMs)?.let { intro ->
+            inserted += out.size
+            out += intro
+        }
+    }
+
     source.forEachIndexed { index, line ->
         out += line
         val nextStartMs = source.getOrNull(index + 1)?.startTimeMs?.toLongOrNull() ?: return@forEachIndexed
-        // The rule, literally: once the line's LAST WORD has been lit for INTERLUDE_MIN_GAP_MS and
-        // the next line still has not begun, the dots take over from there.
-        //
-        // Measured from where that word STARTS, not where it ends, and the dots begin three seconds
-        // later rather than at the end of the line. Both of those matter for the same reason: the
-        // dots become the sung line the moment they start, so starting them any earlier drags the
-        // sheet away from a word the listener is still watching light up. For those three seconds
-        // the last lyric stays the sung line, which is what it still is.
-        val lastWordStartMs =
-            parseRichSyncWords(line.words, line.startTimeMs, line.endTimeMs)
-                ?.words
-                ?.lastOrNull()
-                ?.startTimeMs
-                ?: return@forEachIndexed
-        val dotsStartMs = lastWordStartMs + INTERLUDE_MIN_GAP_MS
-        if (nextStartMs <= dotsStartMs) return@forEachIndexed
+        val dotsStartMs =
+            if (syncType == "RICH_SYNCED") {
+                val lastWordStartMs =
+                    parseRichSyncWords(line.words, line.startTimeMs, line.endTimeMs)
+                        ?.words
+                        ?.lastOrNull()
+                        ?.startTimeMs
+                        ?: return@forEachIndexed
+                lastWordStartMs + INTERLUDE_MIN_GAP_MS
+            } else {
+                val curStartMs = line.startTimeMs.toLongOrNull() ?: return@forEachIndexed
+                val explicitEndMs = line.endTimeMs.toLongOrNull()?.takeIf { it > curStartMs && it < nextStartMs }
+                if (explicitEndMs != null && nextStartMs - explicitEndMs >= INTERLUDE_MIN_GAP_MS) {
+                    explicitEndMs + 500L
+                } else if (nextStartMs - curStartMs >= LINE_SYNCED_INTERLUDE_GAP_MS) {
+                    curStartMs + LINE_SYNCED_INTERLUDE_HOLD_MS
+                } else {
+                    return@forEachIndexed
+                }
+            }
+        if (nextStartMs <= dotsStartMs + 1_200L) return@forEachIndexed
         val interlude = interludeLine(dotsStartMs, nextStartMs) ?: return@forEachIndexed
         inserted += out.size
         out += interlude
@@ -488,11 +509,12 @@ fun LyricsView(
         derivedStateOf { japaneseDictionaryState == RomanizationDictionaryState.READY }
     }
 
+    val appleLyricsScale = LocalAppleMusicLyricsScale.current
     // One text row plus the padding that separates two lyric items — the exact amount of the
     // previous line that stays on screen above the sung one.
     val exposedRowPx =
         with(LocalDensity.current) {
-            AppleMusicLyricLineHeight.toPx() + AppleMusicLyricGap.toPx()
+            (AppleMusicLyricLineHeight * appleLyricsScale).toPx() + (AppleMusicLyricGap * appleLyricsScale).toPx()
         }
 
     // The lines this sheet actually renders: the sheet's own, plus a dots line inserted into every
@@ -635,8 +657,8 @@ fun LyricsView(
 
                     val renderLine: @Composable () -> Unit = {
                         when {
-                            // Rich sync: parse and use RichSyncLyricsLineItem
-                            lyricsData.lyrics.syncType == "RICH_SYNCED" -> {
+                            // Rich sync (and inserted Apple Music 3-dot interludes): parse and use RichSyncLyricsLineItem
+                            lyricsData.lyrics.syncType == "RICH_SYNCED" || isInterlude -> {
                                 val parsedLine =
                                     remember(words, line.startTimeMs, line.endTimeMs) {
                                         val result = parseRichSyncWords(words, line.startTimeMs, line.endTimeMs)
@@ -654,20 +676,20 @@ fun LyricsView(
                                         romanizedWords = romanizedWords,
                                         currentTimeMs = current.current - lyricsOffsetMs,
                                         isCurrent = index == currentLineIndex,
-                                        customFontSize = if (appleStyle) AppleMusicLyricFontSize else null,
+                                        customFontSize = if (appleStyle) AppleMusicLyricFontSize * appleLyricsScale else null,
                                         glow = if (appleStyle && index == currentLineIndex) AppleMusicActiveLineGlow else null,
                                         pendingColorOverride = if (appleStyle) AppleMusicPendingWordColor else null,
                                         translatedColorOverride = if (appleStyle) AppleMusicTranslatedColor else null,
                                         translatedStyleOverride =
                                             if (appleStyle) {
                                                 typo().bodyMedium.copy(
-                                                    fontSize = AppleMusicSubLineFontSize,
-                                                    lineHeight = AppleMusicSubLineHeight,
+                                                    fontSize = AppleMusicSubLineFontSize * appleLyricsScale,
+                                                    lineHeight = AppleMusicSubLineHeight * appleLyricsScale,
                                                 )
                                             } else {
                                                 null
                                             },
-                                        customPadding = if (appleStyle) AppleMusicLyricGap else 12.dp,
+                                        customPadding = if (appleStyle) AppleMusicLyricGap * appleLyricsScale else 12.dp,
                                         wrappedLineSpacing = if (appleStyle) AppleMusicWrappedLineSpacing else 0.dp,
                                         // Apple takes its click from the wrapper Column below, which
                                         // covers the translation too; a click here as well would put

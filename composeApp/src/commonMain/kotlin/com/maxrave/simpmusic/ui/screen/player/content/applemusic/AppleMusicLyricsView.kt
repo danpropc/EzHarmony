@@ -102,6 +102,7 @@ internal fun AppleMusicLyricsView(
     // own transport on its card, so it returns there through a back button in the header instead of
     // the Lyrics pill.
     showBottomCluster: Boolean = true,
+    showCompactHeader: Boolean = true,
     onBack: (() -> Unit)? = null,
     dataStoreManager: DataStoreManager = koinInject(),
 ) {
@@ -113,7 +114,7 @@ internal fun AppleMusicLyricsView(
     // tab, which contributes no gutter, left Classic lyrics flush against the screen edge while
     // the header right above them sits at 20dp. Same split the fullscreen sheet already does:
     // the caller contributes whatever the renderer does not, so the TOTAL is the same either way.
-    val lyricsStyle by dataStoreManager.lyricsStyle.collectAsStateWithLifecycle(DataStoreManager.LYRICS_STYLE_CLASSIC)
+    val lyricsStyle by dataStoreManager.lyricsStyle.collectAsStateWithLifecycle(DataStoreManager.LYRICS_STYLE_APPLE_MUSIC)
     val rendererOwnsGutter = lyricsStyle == DataStoreManager.LYRICS_STYLE_APPLE_MUSIC && isLyricsBlurSupported()
 
     // Apple hands the whole page to the lyrics once you stop touching it, and brings the transport
@@ -159,10 +160,12 @@ internal fun AppleMusicLyricsView(
         Spacer(
             modifier =
                 Modifier.height(
-                    with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() } + 20.dp,
+                    with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() } + if (showCompactHeader) 20.dp else 12.dp,
                 ),
         )
-        AppleMusicCompactHeader(state = state, actions = actions, typography = typography, onBack = onBack)
+        if (showCompactHeader) {
+            AppleMusicCompactHeader(state = state, actions = actions, typography = typography, onBack = onBack)
+        }
 
         Box(
             modifier =

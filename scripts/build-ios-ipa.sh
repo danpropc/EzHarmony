@@ -23,8 +23,8 @@
 #   ./scripts/build-ios-ipa.sh [options] [output-ipa]
 #
 # Options:
-#   -o, --output <path>       Output .ipa file path (default: dist/SimpMusic-iOS.ipa;
-#                             also writes dist/SimpMusic.ipa when using default)
+#   -o, --output <path>       Output .ipa file path (default: dist/EzHarmony-iOS.ipa;
+#                             also writes dist/EzHarmony.ipa when using default)
 #   --derived-data <dir>      Xcode DerivedData path (default: iosApp/build/DerivedData)
 #   --clean                   Clean Xcode build products before compiling
 #   --package-app <app-dir>   Skip xcodebuild and package + verify an existing .app bundle
@@ -43,10 +43,10 @@ SCHEME="iosApp"
 CONFIGURATION="Release"
 SDK="iphoneos"
 ARCH="arm64"
-APP_NAME="SimpMusic"
+APP_NAME="EzHarmony"
 
-DEFAULT_OUT_IPA="$REPO_ROOT/dist/SimpMusic-iOS.ipa"
-ALIAS_OUT_IPA="$REPO_ROOT/dist/SimpMusic.ipa"
+DEFAULT_OUT_IPA="$REPO_ROOT/dist/EzHarmony-iOS.ipa"
+ALIAS_OUT_IPA="$REPO_ROOT/dist/EzHarmony.ipa"
 OUT_IPA=""
 CUSTOM_OUTPUT=0
 DERIVED_DATA_DIR="$REPO_ROOT/iosApp/build/DerivedData"
@@ -325,8 +325,8 @@ package_app_to_ipa() {
 
   rm -rf "$stage_dir"
 
-  # When using the default output path (`dist/SimpMusic-iOS.ipa`), also provide
-  # `dist/SimpMusic.ipa` right next to it so tools/scripts expecting either name work.
+  # When using the default output path (`dist/EzHarmony-iOS.ipa`), also provide
+  # `dist/EzHarmony.ipa` right next to it so tools/scripts expecting either name work.
   if [[ "$CUSTOM_OUTPUT" -eq 0 && "$out_ipa_abs" != "$ALIAS_OUT_IPA" ]]; then
     cp -f "$out_ipa_abs" "$ALIAS_OUT_IPA"
   fi

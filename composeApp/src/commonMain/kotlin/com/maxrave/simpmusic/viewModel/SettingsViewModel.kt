@@ -358,7 +358,14 @@ class SettingsViewModel(
             dataStoreManager.getString(TITLE_MARQUEE_KEY).collect { _titleMarquee.value = it != DataStoreManager.FALSE }
         }
         viewModelScope.launch {
-            dataStoreManager.getString(ANIMATED_LYRICS_BACKGROUND_KEY).collect { _animatedLyricsBackground.value = it == DataStoreManager.TRUE }
+            dataStoreManager.getString(ANIMATED_LYRICS_BACKGROUND_KEY).collect {
+                _animatedLyricsBackground.value =
+                    if (com.maxrave.simpmusic.getPlatform() == com.maxrave.simpmusic.Platform.iOS) {
+                        it != DataStoreManager.FALSE
+                    } else {
+                        it == DataStoreManager.TRUE
+                    }
+            }
         }
         viewModelScope.launch {
             dataStoreManager.getString(LYRICS_BACKGROUND_PULSE_KEY).collect { _lyricsBackgroundPulse.value = it == DataStoreManager.TRUE }

@@ -409,7 +409,7 @@ import simpmusic.composeapp.generated.resources.lyrics_style_apple_music
 import simpmusic.composeapp.generated.resources.lyrics_style_classic
 import simpmusic.composeapp.generated.resources.main_lyrics_provider
 import simpmusic.composeapp.generated.resources.manage_your_youtube_accounts
-import simpmusic.composeapp.generated.resources.maxrave_dev
+import simpmusic.composeapp.generated.resources.github
 import simpmusic.composeapp.generated.resources.monthly
 import simpmusic.composeapp.generated.resources.never
 import simpmusic.composeapp.generated.resources.no_account
@@ -2760,18 +2760,18 @@ fun SettingScreen(
                 SettingGroup(
                     title = stringResource(Res.string.backup),
                     footer = {
-                        val beforeUrl = stringResource(Res.string.import_data_intro).substringBefore("https://www.simpmusic.org/tools")
-                        val afterUrl = stringResource(Res.string.import_data_intro).substringAfter("https://www.simpmusic.org/tools")
+                        val beforeUrl = stringResource(Res.string.import_data_intro).substringBefore("https://github.com/danpropc/SimpMusicPort")
+                        val afterUrl = stringResource(Res.string.import_data_intro).substringAfter("https://github.com/danpropc/SimpMusicPort")
                         Text(
                             buildAnnotatedString {
                                 append(beforeUrl)
                                 withLink(
                                     LinkAnnotation.Url(
-                                        "https://www.simpmusic.org/tools",
+                                        "https://github.com/danpropc/SimpMusicPort",
                                         TextLinkStyles(style = SpanStyle(color = MaterialTheme.colorScheme.primary)),
                                     ),
                                 ) {
-                                    append("https://www.simpmusic.org/tools")
+                                    append("https://github.com/danpropc/SimpMusicPort")
                                 }
                                 append(afterUrl)
                             },
@@ -2938,7 +2938,7 @@ fun SettingScreen(
                             if (updateChannel == DataStoreManager.FDROID) {
                                 "F-Droid"
                             } else {
-                                "SimpMusic GitHub Release"
+                                "EzHarmony GitHub Release"
                             },
                         onClick = {
                             viewModel.setAlertData(
@@ -2949,7 +2949,7 @@ fun SettingScreen(
                                             listSelect =
                                                 listOf(
                                                     (updateChannel == DataStoreManager.FDROID) to "F-Droid",
-                                                    (updateChannel == DataStoreManager.GITHUB) to "SimpMusic GitHub Release",
+                                                    (updateChannel == DataStoreManager.GITHUB) to "EzHarmony GitHub Release",
                                                 ),
                                         ),
                                     confirm =
@@ -2957,7 +2957,7 @@ fun SettingScreen(
                                             viewModel.setUpdateChannel(
                                                 when (state.selectOne?.getSelected()) {
                                                     "F-Droid" -> DataStoreManager.FDROID
-                                                    "SimpMusic GitHub Release" -> DataStoreManager.GITHUB
+                                                    "EzHarmony GitHub Release" -> DataStoreManager.GITHUB
                                                     else -> DataStoreManager.GITHUB
                                                 },
                                             )
@@ -2976,37 +2976,16 @@ fun SettingScreen(
                     )
                     SettingItem(
                         title = stringResource(Res.string.author),
-                        subtitle = stringResource(Res.string.maxrave_dev),
+                        subtitle = "danpropc",
                         onClick = {
-                            uriHandler.openUri("https://github.com/maxrave-dev")
+                            uriHandler.openUri("https://github.com/danpropc")
                         },
                     )
                     SettingItem(
-                        title = stringResource(Res.string.follow_me_on_x),
-                        subtitle = "@maxrave_dev",
+                        title = stringResource(Res.string.github),
+                        subtitle = "danpropc/SimpMusicPort",
                         onClick = {
-                            uriHandler.openUri("https://x.com/maxrave_dev")
-                        },
-                    )
-                    SettingItem(
-                        title = stringResource(Res.string.developer_blog),
-                        subtitle = stringResource(Res.string.developer_blog_tagline),
-                        onClick = {
-                            uriHandler.openUri("https://www.simpmusic.org/blogs")
-                        },
-                    )
-                    if (getPlatform() == Platform.Android) {
-                        SettingItem(
-                            title = stringResource(Res.string.blog_notification_title),
-                            subtitle = stringResource(Res.string.blog_notification_description),
-                            switch = (blogNotificationEnabled to { viewModel.setBlogNotificationEnabled(it) }),
-                        )
-                    }
-                    SettingItem(
-                        title = stringResource(Res.string.buy_me_a_coffee),
-                        subtitle = stringResource(Res.string.donation),
-                        onClick = {
-                            uriHandler.openUri("https://github.com/sponsors/maxrave-dev")
+                            uriHandler.openUri("https://github.com/danpropc/SimpMusicPort")
                         },
                     )
                     SettingItem(

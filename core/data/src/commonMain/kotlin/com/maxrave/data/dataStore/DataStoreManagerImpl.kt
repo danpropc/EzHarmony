@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.maxrave.common.SELECTED_LANGUAGE
 import com.maxrave.common.SUPPORTED_LANGUAGE
 import com.maxrave.common.SponsorBlockType
+import com.maxrave.data.repository.preferAvFoundationFormats
 import com.maxrave.domain.data.model.discord.DiscordSession
 import com.maxrave.domain.data.model.network.ProxyConfiguration
 import com.maxrave.domain.data.player.ReverbPreset
@@ -1004,7 +1005,12 @@ internal class DataStoreManagerImpl(
 
     override val nowPlayingStyle =
         settingsDataStore.data.map { preferences ->
-            preferences[NOW_PLAYING_STYLE] ?: DataStoreManager.NOW_PLAYING_STYLE_SPOTIFY
+            preferences[NOW_PLAYING_STYLE]
+                ?: if (preferAvFoundationFormats()) {
+                    DataStoreManager.NOW_PLAYING_STYLE_APPLE_MUSIC
+                } else {
+                    DataStoreManager.NOW_PLAYING_STYLE_SPOTIFY
+                }
         }
 
     override suspend fun setNowPlayingStyle(style: String) {
@@ -1017,7 +1023,12 @@ internal class DataStoreManagerImpl(
 
     override val lyricsStyle =
         settingsDataStore.data.map { preferences ->
-            preferences[LYRICS_STYLE] ?: DataStoreManager.LYRICS_STYLE_CLASSIC
+            preferences[LYRICS_STYLE]
+                ?: if (preferAvFoundationFormats()) {
+                    DataStoreManager.LYRICS_STYLE_APPLE_MUSIC
+                } else {
+                    DataStoreManager.LYRICS_STYLE_CLASSIC
+                }
         }
 
     override suspend fun setLyricsStyle(style: String) {
@@ -1663,7 +1674,7 @@ internal class DataStoreManagerImpl(
     override val enableLiquidGlass: Flow<String>
         get() =
             settingsDataStore.data.map { preferences ->
-                preferences[LIQUID_GLASS] ?: FALSE
+                preferences[LIQUID_GLASS] ?: if (preferAvFoundationFormats()) TRUE else FALSE
             }
 
     override suspend fun setEnableLiquidGlass(enable: Boolean) {

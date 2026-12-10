@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>SimpMusic</string>
+	<string>EzHarmony</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -26,9 +26,10 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>com.maxrave.simpmusic.deeplink</string>
+			<string>com.danpropc.ezharmony.deeplink</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>ezharmony</string>
 				<string>simpmusic</string>
 				<string>wordbyword</string>
 			</array>

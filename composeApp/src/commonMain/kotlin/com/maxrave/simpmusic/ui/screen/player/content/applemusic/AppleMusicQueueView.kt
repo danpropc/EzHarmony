@@ -102,6 +102,8 @@ internal fun AppleMusicQueueView(
     outputName: String?,
     onOpenOutput: () -> Unit,
     modifier: Modifier = Modifier,
+    showCompactHeader: Boolean = true,
+    showBottomCluster: Boolean = true,
     dataStoreManager: DataStoreManager = koinInject(),
     musicServiceHandler: MediaPlayerHandler = koinInject(),
 ) {
@@ -151,10 +153,12 @@ internal fun AppleMusicQueueView(
         Spacer(
             modifier =
                 Modifier.height(
-                    with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() } + 20.dp,
+                    with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() } + if (showCompactHeader) 20.dp else 16.dp,
                 ),
         )
-        AppleMusicCompactHeader(state = state, actions = actions, typography = typography)
+        if (showCompactHeader) {
+            AppleMusicCompactHeader(state = state, actions = actions, typography = typography)
+        }
         AppleMusicQueuePillsRow(
             state = state,
             actions = actions,
@@ -296,18 +300,20 @@ internal fun AppleMusicQueueView(
             )
         }
 
-        AppleMusicBottomCluster(
-            state = state,
-            actions = actions,
-            typography = typography,
-            viewState = viewState,
-            onSelectView = onSelectView,
-            activePillContainer = activePillContainer,
-            activePillContent = activePillContent,
-            deviceVolumeController = deviceVolumeController,
-            outputName = outputName,
-            onOpenOutput = onOpenOutput,
-        )
+        if (showBottomCluster) {
+            AppleMusicBottomCluster(
+                state = state,
+                actions = actions,
+                typography = typography,
+                viewState = viewState,
+                onSelectView = onSelectView,
+                activePillContainer = activePillContainer,
+                activePillContent = activePillContent,
+                deviceVolumeController = deviceVolumeController,
+                outputName = outputName,
+                onOpenOutput = onOpenOutput,
+            )
+        }
     }
 }
 

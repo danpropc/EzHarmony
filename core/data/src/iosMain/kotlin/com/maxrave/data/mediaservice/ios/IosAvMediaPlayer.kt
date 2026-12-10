@@ -308,6 +308,36 @@ class IosAvMediaPlayer(
         }
     }
 
+    @Volatile
+    private var lastEndedItem: AVPlayerItem? = null
+
+    private fun sameItem(
+        a: AVPlayerItem?,
+        b: AVPlayerItem?,
+    ): Boolean = a != null && b != null && a == b
+
+    private fun completeGaplessAdvance(
+        queuedItem: AVPlayerItem,
+        queuedPos: Int,
+    ) {
+        currentOrderPos = queuedPos
+        currentActivePlayerItem = queuedItem
+        queuedNextPlayerItem = null
+        queuedNextOrderPos = -1
+        lastEndedItem = null
+        snapshotPositionMs = 0L
+        snapshotDurationMs = 0L
+        retried403ForMediaId = null
+        if (internalPlayWhenReady && activeDeck.timeControlStatus() == AVPlayerTimeControlStatusPaused) {
+            startDeckPlayback(activeDeck)
+        }
+        startStatusMonitor(queuedItem)
+        val transitioned = currentMediaItem
+        Logger.i(TAG, "AVQueuePlayer gapless advance -> ${transitioned?.mediaId}")
+        notifyListeners { onMediaItemTransition(transitioned, PlayerConstants.MEDIA_ITEM_TRANSITION_REASON_AUTO) }
+        schedulePrecacheNext()
+    }
+
     /**
      * Monitors the active [AVPlayerItem]'s `status` and [AVPlayer.timeControlStatus] on the main
      * dispatcher independently of `addPeriodicTimeObserverForInterval`.
@@ -322,13 +352,30 @@ class IosAvMediaPlayer(
         statusMonitorJob =
             coroutineScope.launch {
                 var waitingTicks = 0
-                while (isActive && currentActivePlayerItem === expectedItem) {
+                while (isActive && sameItem(currentActivePlayerItem, expectedItem)) {
                     val deck = activeDeck
                     val item = deck.currentItem
-                    if (item === expectedItem) {
-                        when (item.status) {
+
+                    // 1. Detect AVQueuePlayer gapless advance to the pre-queued next item even if
+                    //    AVPlayerItemDidPlayToEndTimeNotification arrived before/after the swap.
+                    val queued = queuedNextPlayerItem
+                    val queuedPos = queuedNextOrderPos
+                    if (queued != null && queuedPos in 0 until orderedSize() && sameItem(item, queued)) {
+                        completeGaplessAdvance(queued, queuedPos)
+                        return@launch
+                    }
+
+                    // 2. Detect AVQueuePlayer popping a finished item when no next item was pre-queued.
+                    if (item == null && snapshotPositionMs > 500L && internalPlayWhenReady) {
+                        onActiveItemEnded(expectedItem)
+                        return@launch
+                    }
+
+                    if (sameItem(item, expectedItem)) {
+                        val activeItem = item!!
+                        when (activeItem.status) {
                             AVPlayerItemStatusReadyToPlay -> {
-                                val durSec = CMTimeGetSeconds(item.duration)
+                                val durSec = CMTimeGetSeconds(activeItem.duration)
                                 if (durSec.isFinite() && durSec > 0.0) {
                                     snapshotDurationMs = (durSec * 1000.0).roundToLong()
                                 }
@@ -337,14 +384,21 @@ class IosAvMediaPlayer(
                                     notifyListeners { onIsLoadingChanged(false) }
                                 }
                                 val tc = deck.timeControlStatus()
+                                val posSec = CMTimeGetSeconds(activeItem.currentTime())
+                                if (durSec.isFinite() && durSec > 1.0 && posSec.isFinite() && posSec >= durSec - 0.25 &&
+                                    tc == AVPlayerTimeControlStatusPaused && internalPlayWhenReady
+                                ) {
+                                    onActiveItemEnded(expectedItem)
+                                    return@launch
+                                }
                                 if (internalPlayWhenReady && tc == AVPlayerTimeControlStatusPaused) {
                                     startDeckPlayback(deck)
                                 }
                             }
 
                             AVPlayerItemStatusFailed -> {
-                                val err = item.error
-                                val events = item.errorLog()?.events?.filterIsInstance<AVPlayerItemErrorLogEvent>().orEmpty()
+                                val err = activeItem.error
+                                val events = activeItem.errorLog()?.events?.filterIsInstance<AVPlayerItemErrorLogEvent>().orEmpty()
                                 val logDetail =
                                     events
                                         .takeIf { it.isNotEmpty() }
@@ -357,7 +411,7 @@ class IosAvMediaPlayer(
                                     } else {
                                         "AVPlayerItem failed$logDetail"
                                     }
-                                handleCurrentItemFailure(item, errMsg)
+                                handleCurrentItemFailure(activeItem, errMsg)
                                 return@launch
                             }
                         }
@@ -370,7 +424,7 @@ class IosAvMediaPlayer(
                                 } else {
                                     "AVPlayer failed"
                                 }
-                            handleCurrentItemFailure(item, errMsg)
+                            handleCurrentItemFailure(activeItem, errMsg)
                             return@launch
                         }
 
@@ -394,8 +448,8 @@ class IosAvMediaPlayer(
                             if (waitingTicks >= 100) {
                                 val reason = deck.reasonForWaitingToPlay ?: "unknown"
                                 handleCurrentItemFailure(
-                                    item,
-                                    "Playback timed out while waiting (status=${item.status}, reason=$reason)",
+                                    activeItem,
+                                    "Playback timed out while waiting (status=${activeItem.status}, reason=$reason)",
                                 )
                                 return@launch
                             }
@@ -455,7 +509,7 @@ class IosAvMediaPlayer(
             interval = interval,
             queue = dispatch_get_main_queue(),
         ) { time ->
-            if (deck !== activeDeck) return@addPeriodicTimeObserverForInterval
+            if (deck != activeDeck) return@addPeriodicTimeObserverForInterval
             val item = deck.currentItem ?: return@addPeriodicTimeObserverForInterval
 
             // Detect item status transitions (Ready / Failed)
@@ -545,8 +599,8 @@ class IosAvMediaPlayer(
                     queue = NSOperationQueue.mainQueue,
                 ) { notification ->
                     val endedItem = notification?.`object` as? AVPlayerItem ?: return@addObserverForName
-                    if (endedItem === currentActivePlayerItem) {
-                        onActiveItemEnded()
+                    if (sameItem(endedItem, currentActivePlayerItem)) {
+                        onActiveItemEnded(endedItem)
                     }
                 }
             notificationObservers.add(obs)
@@ -559,7 +613,7 @@ class IosAvMediaPlayer(
                     queue = NSOperationQueue.mainQueue,
                 ) { notification ->
                     val failedItem = notification?.`object` as? AVPlayerItem ?: return@addObserverForName
-                    if (failedItem === currentActivePlayerItem) {
+                    if (sameItem(failedItem, currentActivePlayerItem)) {
                         handleCurrentItemFailure(failedItem, failedItem.error?.localizedDescription ?: "Playback stalled")
                     }
                 }
@@ -573,7 +627,7 @@ class IosAvMediaPlayer(
                     queue = NSOperationQueue.mainQueue,
                 ) { notification ->
                     val stalledItem = notification?.`object` as? AVPlayerItem ?: return@addObserverForName
-                    if (stalledItem === currentActivePlayerItem && internalPlayWhenReady) {
+                    if (sameItem(stalledItem, currentActivePlayerItem) && internalPlayWhenReady) {
                         Logger.w(TAG, "AVPlayerItem playback stalled — nudging resume")
                         startDeckPlayback(activeDeck)
                     }
@@ -588,7 +642,7 @@ class IosAvMediaPlayer(
                     queue = NSOperationQueue.mainQueue,
                 ) { notification ->
                     val errItem = notification?.`object` as? AVPlayerItem ?: return@addObserverForName
-                    if (errItem === currentActivePlayerItem) {
+                    if (sameItem(errItem, currentActivePlayerItem)) {
                         val events = errItem.errorLog()?.events?.filterIsInstance<AVPlayerItemErrorLogEvent>().orEmpty()
                         val last = events.takeIf { it.isNotEmpty() }?.last()
                         if (last != null) {
@@ -600,16 +654,18 @@ class IosAvMediaPlayer(
         }
     }
 
-    private fun onActiveItemEnded() {
+    private fun onActiveItemEnded(endedItem: AVPlayerItem? = currentActivePlayerItem) {
         // If crossfade is already handing off to standbyDeck, let the crossfade finish the swap.
         if (isCrossfadingNow) return
+        if (endedItem != null && sameItem(lastEndedItem, endedItem)) return
+        lastEndedItem = endedItem
 
         // Repeat One: rewind to 0 and replay immediately.
         if (internalRepeatMode == PlayerConstants.REPEAT_MODE_ONE) {
+            lastEndedItem = null
             seekTo(0L)
             runOnMain {
-                val speed = internalPlaybackParameters.speed.coerceIn(0.25f, 4.0f)
-                activeDeck.playImmediatelyAtRate(speed)
+                startDeckPlayback(activeDeck)
             }
             val current = currentMediaItem
             notifyListeners { onMediaItemTransition(current, PlayerConstants.MEDIA_ITEM_TRANSITION_REASON_REPEAT) }
@@ -619,25 +675,15 @@ class IosAvMediaPlayer(
         // Did AVQueuePlayer already advance gaplessly to our queuedNextPlayerItem?
         val queuedItem = queuedNextPlayerItem
         val queuedPos = queuedNextOrderPos
-        if (queuedItem != null && queuedPos in 0 until orderedSize() && activeDeck.currentItem === queuedItem) {
-            currentOrderPos = queuedPos
-            currentActivePlayerItem = queuedItem
-            queuedNextPlayerItem = null
-            queuedNextOrderPos = -1
-            snapshotPositionMs = 0L
-            snapshotDurationMs = 0L
-            retried403ForMediaId = null
-            startStatusMonitor(queuedItem)
-            val transitioned = currentMediaItem
-            Logger.i(TAG, "AVQueuePlayer gapless advance -> ${transitioned?.mediaId}")
-            notifyListeners { onMediaItemTransition(transitioned, PlayerConstants.MEDIA_ITEM_TRANSITION_REASON_AUTO) }
-            schedulePrecacheNext()
+        if (queuedItem != null && queuedPos in 0 until orderedSize() && sameItem(activeDeck.currentItem, queuedItem)) {
+            completeGaplessAdvance(queuedItem, queuedPos)
             return
         }
 
         // Otherwise advance to next item in play order (or end queue).
         val nextPos = peekNextOrderPos()
         if (nextPos != null) {
+            internalPlayWhenReady = true
             transitionToOrderPos(nextPos, startPositionMs = 0L, reason = PlayerConstants.MEDIA_ITEM_TRANSITION_REASON_AUTO)
         } else {
             snapshotIsPlaying = false
@@ -651,7 +697,7 @@ class IosAvMediaPlayer(
         failedItem: AVPlayerItem,
         message: String,
     ) {
-        if (failedItem !== currentActivePlayerItem) return
+        if (!sameItem(failedItem, currentActivePlayerItem)) return
         statusMonitorJob?.cancel()
         val media = currentMediaItem
         val mediaId = media?.mediaId
@@ -883,6 +929,7 @@ class IosAvMediaPlayer(
         precacheJob?.cancel()
         statusMonitorJob?.cancel()
         currentActivePlayerItem = null
+        lastEndedItem = null
         val mediaItem = currentMediaItem
         if (mediaItem == null) {
             stop()
@@ -975,7 +1022,7 @@ class IosAvMediaPlayer(
                     val nextItem = buildPlayerItem(resolved)
                     runOnMain {
                         val currentItem = activeDeck.currentItem
-                        if (currentItem != null && currentItem === currentActivePlayerItem) {
+                        if (sameItem(currentItem, currentActivePlayerItem)) {
                             queuedNextPlayerItem?.let { old -> runCatching { activeDeck.removeItem(old) } }
                             if (activeDeck.canInsertItem(nextItem, afterItem = currentItem)) {
                                 activeDeck.insertItem(nextItem, afterItem = currentItem)

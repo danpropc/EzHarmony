@@ -1,0 +1,289 @@
+name: Auto-Sync Upstream Releases (EzHarmony iOS Port)
+
+on:
+  schedule:
+    # Check https://github.com/maxrave-dev/simpmusic every 6 hours for new releases
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      upstream_tag:
+        description: 'Optional upstream tag to sync (leave empty for latest release)'
+        required: false
+        default: ''
+      force:
+        description: 'Force sync even if already at this upstream tag'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Check & Sync Upstream Release
+    runs-on: ubuntu-latest
+    outputs:
+      synced: ${{ steps.sync_result.outputs.synced }}
+      release_tag: ${{ steps.sync_result.outputs.release_tag }}
+      upstream_tag: ${{ steps.sync_result.outputs.upstream_tag }}
+    steps:
+      - name: Checkout EzHarmony (dev)
+        uses: actions/checkout@v6
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Check latest upstream release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.upstream_tag }}
+          FORCE_SYNC: ${{ inputs.force }}
+        run: |
+          CURRENT_TAG="$(tr -d '[:space:]' < .github/upstream-release.txt 2>/dev/null || echo '')"
+          if [[ -n "$INPUT_TAG" ]]; then
+            LATEST_TAG="$INPUT_TAG"
+          else
+            LATEST_TAG="$(curl -fsSL -H "Accept: application/vnd.github+json" \
+              https://api.github.com/repos/maxrave-dev/simpmusic/releases/latest \
+              | jq -r '.tag_name // empty')"
+          fi
+          echo "Current synced tag : ${CURRENT_TAG:-<none>}"
+          echo "Latest upstream tag: ${LATEST_TAG:-<none>}"
+
+          if [[ -z "$LATEST_TAG" ]]; then
+            echo "No upstream release tag found; exiting."
+            echo "needs_sync=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$LATEST_TAG" == "$CURRENT_TAG" && "$FORCE_SYNC" != "true" ]]; then
+            echo "Already synced with $LATEST_TAG."
+            echo "needs_sync=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "needs_sync=true" >> "$GITHUB_OUTPUT"
+          echo "upstream_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21 (for iOS compilation verification)
+        if: steps.check.outputs.needs_sync == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Merge upstream release & preserve EzHarmony iOS port
+        id: merge
+        if: steps.check.outputs.needs_sync == 'true'
+        env:
+          UPSTREAM_TAG: ${{ steps.check.outputs.upstream_tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "EzHarmony Auto-Sync Bot"
+          git config user.email "actions@users.noreply.github.com"
+
+          SYNC_BRANCH="sync/upstream-${UPSTREAM_TAG}"
+          git checkout -B "$SYNC_BRANCH"
+
+          git remote add upstream https://github.com/maxrave-dev/simpmusic.git 2>/dev/null || \
+            git remote set-url upstream https://github.com/maxrave-dev/simpmusic.git
+          git fetch upstream "refs/tags/${UPSTREAM_TAG}:refs/tags/upstream-${UPSTREAM_TAG}" --depth=100 || \
+            git fetch upstream tag "$UPSTREAM_TAG"
+
+          MERGE_OK=true
+          if ! git merge --no-commit --no-ff "upstream-${UPSTREAM_TAG}" --allow-unrelated-histories; then
+            echo "Resolving known iOS port & EzHarmony branding conflicts..."
+            # Always keep our iOS port & EzHarmony overlay files when upstream conflicts with them
+            PROTECTED_PATHS=(
+              "iosApp"
+              "scripts"
+              ".github"
+              "handoff.md"
+              "composeApp/src/commonMain/composeResources/drawable/app_icon.png"
+              "composeApp/src/commonMain/composeResources/drawable/circle_app_icon.png"
+              "composeApp/src/iosMain"
+              "core/data/src/iosMain"
+              "core/service/kotlinYtmusicScraper/src/iosMain"
+            )
+            for p in "${PROTECTED_PATHS[@]}"; do
+              if git ls-files -u -- "$p" | grep -q .; then
+                git checkout --ours -- "$p" || true
+                git add -- "$p" || true
+              fi
+            done
+
+            REMAINING="$(git diff --name-only --diff-filter=U || true)"
+            if [[ -n "$REMAINING" ]]; then
+              echo "Unresolved conflicts remain:"
+              echo "$REMAINING"
+              echo "conflicts<<EOF" >> "$GITHUB_OUTPUT"
+              echo "$REMAINING" >> "$GITHUB_OUTPUT"
+              echo "EOF" >> "$GITHUB_OUTPUT"
+              git merge --abort || true
+              MERGE_OK=false
+            fi
+          fi
+
+          if [[ "$MERGE_OK" != "true" ]]; then
+            echo "merge_ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Re-apply EzHarmony / danpropc branding overlay cleanly on top of upstream changes
+          ./scripts/apply-ezharmony-branding.sh
+
+          # Sync iOS marketing version & bump build number
+          CLEAN_VER="${UPSTREAM_TAG#v}"
+          sed -i "s/^MARKETING_VERSION=.*/MARKETING_VERSION=${CLEAN_VER}/" iosApp/Configuration/Config.xcconfig
+          CUR_BUILD="$(grep '^CURRENT_PROJECT_VERSION=' iosApp/Configuration/Config.xcconfig | cut -d= -f2)"
+          NEXT_BUILD=$((CUR_BUILD + 1))
+          sed -i "s/^CURRENT_PROJECT_VERSION=.*/CURRENT_PROJECT_VERSION=${NEXT_BUILD}/" iosApp/Configuration/Config.xcconfig
+
+          echo "$UPSTREAM_TAG" > .github/upstream-release.txt
+          git add -A
+          git commit -m "chore(sync): auto-sync upstream ${UPSTREAM_TAG} into EzHarmony iOS port"
+          echo "merge_ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Kotlin/Native iOS compilation & JVM tests
+        id: verify
+        if: steps.merge.outputs.merge_ok == 'true'
+        run: |
+          set +e
+          ./gradlew \
+            :kotlinYtmusicScraper:jvmTest \
+            :kotlinYtmusicScraper:compileKotlinIosArm64 \
+            :data:compileKotlinIosArm64 \
+            :composeApp:compileKotlinIosArm64 \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseG1GC" \
+            -Dkotlin.daemon.jvmargs="-Xmx2048m" \
+            -Dkotlin.native.jvmArgs="-Xmx4096m" \
+            --no-configuration-cache > /tmp/sync-verify.log 2>&1
+          RC=$?
+          tail -80 /tmp/sync-verify.log
+          if [[ $RC -eq 0 ]]; then
+            echo "verify_ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "verify_ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish synced branch & release tag (or open issue on conflict/failure)
+        id: sync_result
+        if: steps.check.outputs.needs_sync == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_TAG: ${{ steps.check.outputs.upstream_tag }}
+          MERGE_OK: ${{ steps.merge.outputs.merge_ok }}
+          VERIFY_OK: ${{ steps.verify.outputs.verify_ok }}
+        run: |
+          set -euo pipefail
+          if [[ "$MERGE_OK" == "true" && "$VERIFY_OK" == "true" ]]; then
+            RELEASE_TAG="${UPSTREAM_TAG}-ios.1"
+            N=1
+            while git rev-parse "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; do
+              N=$((N + 1))
+              RELEASE_TAG="${UPSTREAM_TAG}-ios.${N}"
+            done
+
+            git push origin "HEAD:dev"
+            git tag "$RELEASE_TAG" HEAD
+            git push origin "$RELEASE_TAG"
+
+            gh release create "$RELEASE_TAG" \
+              --prerelease \
+              --title "EzHarmony ${RELEASE_TAG} (Auto-synced from ${UPSTREAM_TAG})" \
+              --notes "Tự động đồng bộ từ bản phát hành **${UPSTREAM_TAG}** với giao diện & bộ trích xuất iOS EzHarmony (danpropc). File \`EzHarmony-iOS.ipa\` đang được tự động build và đính kèm."
+
+            echo "synced=true" >> "$GITHUB_OUTPUT"
+            echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+            echo "upstream_tag=$UPSTREAM_TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "synced=false" >> "$GITHUB_OUTPUT"
+            if [[ "$MERGE_OK" == "true" ]]; then
+              git push -f origin "HEAD:sync/upstream-${UPSTREAM_TAG}"
+            fi
+            gh issue create \
+              --title "[Auto-Sync] Cần xử lý xung đột khi đồng bộ bản phát hành ${UPSTREAM_TAG}" \
+              --body "Workflow \`upstream-sync.yml\` phát hiện bản phát hành mới **${UPSTREAM_TAG}** nhưng chưa thể tự động merge/biên dịch sạch (merge_ok=${MERGE_OK}, verify_ok=${VERIFY_OK}). Xem log tại: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
+
+  build-synced-ipa:
+    name: Build & Attach EzHarmony-iOS.ipa (macos-15)
+    needs: sync
+    if: needs.sync.outputs.synced == 'true'
+    runs-on: macos-15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.sync.outputs.release_tag }}
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Cache Kotlin/Native toolchain (~/.konan)
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-macos-arm64-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            konan-macos-arm64-
+
+      - name: Configure local.properties & Gradle environment
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+        run: |
+          touch ./local.properties
+          echo "SENTRY_DSN=${SENTRY_DSN}" >> ./local.properties
+          echo "LASTFM_API_KEY=${LASTFM_API_KEY}" >> ./local.properties
+          echo "LASTFM_SECRET=${LASTFM_SECRET}" >> ./local.properties
+          echo "DISCORD_CLIENT_ID=${DISCORD_CLIENT_ID}" >> ./local.properties
+          if [[ -n "${JAVA_HOME:-}" ]]; then
+            echo "" >> ./gradle.properties
+            echo "org.gradle.java.home=${JAVA_HOME}" >> ./gradle.properties
+          fi
+
+      - name: Generate aboutLibraries.json
+        run: ./gradlew exportLibraryDefinitions --no-configuration-cache
+
+      - name: Pre-compile Kotlin/Native Release Framework & Compose Resources
+        run: |
+          ./gradlew \
+            :composeApp:linkReleaseFrameworkIosArm64 \
+            :composeApp:assembleIosArm64MainResources \
+            --no-configuration-cache
+          ./gradlew --stop
+
+      - name: Build, package & verify unsigned EzHarmony-iOS.ipa
+        run: ./scripts/build-ios-ipa.sh dist/EzHarmony-iOS.ipa
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EzHarmony-iOS-ipa-${{ needs.sync.outputs.release_tag }}
+          path: dist/EzHarmony-iOS.ipa
+          if-no-files-found: error
+
+      - name: Attach EzHarmony-iOS.ipa to Auto-Synced Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.sync.outputs.release_tag }}
+        run: |
+          gh release upload "$RELEASE_TAG" dist/EzHarmony-iOS.ipa --clobber
