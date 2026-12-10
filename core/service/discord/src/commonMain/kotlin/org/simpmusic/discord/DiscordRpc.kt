@@ -69,7 +69,7 @@ class DiscordRpc(
         val buttons =
             listOf(
                 "Listen on SimpMusic" to "https://simpmusic.org/app/watch?v=${song.videoId}",
-                "Visit EzHarmony" to "https://github.com/danpropc/EzMusic",
+                "Visit EzHarmony" to "https://github.com/danpropc/EzHarmony",
             )
         gateway.sendPresence(
             Presence(

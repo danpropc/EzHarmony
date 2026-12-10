@@ -138,7 +138,7 @@ fun CreditScreen(
             // GitHub button
             TextButton(
                 onClick = {
-                    openUrl("https://github.com/danpropc/EzMusic")
+                    openUrl("https://github.com/danpropc/EzHarmony")
                 },
                 modifier =
                     Modifier
@@ -152,7 +152,7 @@ fun CreditScreen(
             // Issue tracker button
             TextButton(
                 onClick = {
-                    openUrl("https://github.com/danpropc/EzMusic/issues")
+                    openUrl("https://github.com/danpropc/EzHarmony/issues")
                 },
                 modifier =
                     Modifier

@@ -36,7 +36,7 @@ replace_in_file("androidApp/src/debug/res/values/app_name.xml", [
 ])
 
 # 2. All localized strings.xml files: rebrand user-facing app name & author credit to EzHarmony / danpropc.
-# Order matters: replace "SimpMusic" FIRST, then replace upstream URLs with "github.com/danpropc/EzMusic"
+# Order matters: replace "SimpMusic" FIRST, then replace upstream URLs with "github.com/danpropc/EzHarmony"
 # so "SimpMusicPort" is never mangled into "EzHarmonyPort"!
 for xml_path in sorted(glob.glob("composeApp/src/commonMain/composeResources/values*/strings.xml")):
     with open(xml_path, "r", encoding="utf-8") as f:
@@ -57,15 +57,15 @@ for xml_path in sorted(glob.glob("composeApp/src/commonMain/composeResources/val
         ("@maxrave_dev", "@danpropc"),
     ]:
         updated = updated.replace(old, new)
-    # 2) Protect existing danpropc/EzMusic links, replace SimpMusic -> EzHarmony, then restore repo URL
-    updated = updated.replace("danpropc/EzMusic", "__REPO_PLACEHOLDER__")
+    # 2) Protect existing danpropc/EzHarmony links, replace SimpMusic -> EzHarmony, then restore repo URL
+    updated = updated.replace("danpropc/EzHarmony", "__REPO_PLACEHOLDER__")
     updated = updated.replace("SimpMusic", "EzHarmony")
-    updated = updated.replace("https://github.com/danpropc/EzHarmony", "https://github.com/danpropc/EzMusic")
-    updated = updated.replace("https://www.simpmusic.org/tools", "https://github.com/danpropc/EzMusic")
-    updated = updated.replace("https://www.simpmusic.org", "https://github.com/danpropc/EzMusic")
-    updated = updated.replace("https://simpmusic.org", "https://github.com/danpropc/EzMusic")
-    updated = updated.replace("simpmusic.org", "github.com/danpropc/EzMusic")
-    updated = updated.replace("__REPO_PLACEHOLDER__", "danpropc/EzMusic")
+    updated = updated.replace("https://github.com/danpropc/EzHarmony", "https://github.com/danpropc/EzHarmony")
+    updated = updated.replace("https://www.simpmusic.org/tools", "https://github.com/danpropc/EzHarmony")
+    updated = updated.replace("https://www.simpmusic.org", "https://github.com/danpropc/EzHarmony")
+    updated = updated.replace("https://simpmusic.org", "https://github.com/danpropc/EzHarmony")
+    updated = updated.replace("simpmusic.org", "github.com/danpropc/EzHarmony")
+    updated = updated.replace("__REPO_PLACEHOLDER__", "danpropc/EzHarmony")
     if updated != text:
         with open(xml_path, "w", encoding="utf-8") as f:
             f.write(updated)
@@ -75,8 +75,8 @@ print("Updated localized strings.xml files cleanly.")
 # 3. Kotlin UI / update / RPC files (user-facing strings & URLs only; never touch package names or Maven coords)
 replace_in_file("composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/home/SettingScreen.kt", [
     ('"SimpMusic GitHub Release"', '"EzHarmony GitHub Release"'),
-    ('"https://www.simpmusic.org/tools"', '"https://github.com/danpropc/EzMusic"'),
-    ("https://github.com/maxrave-dev/SimpMusic", "https://github.com/danpropc/EzMusic"),
+    ('"https://www.simpmusic.org/tools"', '"https://github.com/danpropc/EzHarmony"'),
+    ("https://github.com/maxrave-dev/SimpMusic", "https://github.com/danpropc/EzHarmony"),
     ("https://github.com/maxrave-dev", "https://github.com/danpropc"),
 ])
 
@@ -85,16 +85,16 @@ replace_in_file("composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/compo
 ])
 
 replace_in_file("composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/component/ReviewDialog.kt", [
-    ("https://github.com/maxrave-dev/SimpMusic", "https://github.com/danpropc/EzMusic"),
-    ("https://www.producthunt.com/products/simpmusic", "https://github.com/danpropc/EzMusic"),
-    ("https://buymeacoffee.com/maxrave", "https://github.com/danpropc/EzMusic"),
+    ("https://github.com/maxrave-dev/SimpMusic", "https://github.com/danpropc/EzHarmony"),
+    ("https://www.producthunt.com/products/simpmusic", "https://github.com/danpropc/EzHarmony"),
+    ("https://buymeacoffee.com/maxrave", "https://github.com/danpropc/EzHarmony"),
     ("https://x.com/maxrave_dev", "https://github.com/danpropc"),
     ('append("@maxrave_dev")', 'append("danpropc")'),
     ('append(" ProductHunt")', 'append(" GitHub")'),
 ])
 
 replace_in_file("composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/other/UnofficialBuildScreen.kt", [
-    ("https://simpmusic.org/download", "https://github.com/danpropc/EzMusic/releases"),
+    ("https://simpmusic.org/download", "https://github.com/danpropc/EzHarmony/releases"),
 ])
 
 replace_in_file("composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/home/analytics/ListeningReceipt.kt", [
@@ -102,23 +102,23 @@ replace_in_file("composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/scree
 ])
 
 replace_in_file("composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/App.kt", [
-    ("https://simpmusic.org/download", "https://github.com/danpropc/EzMusic/releases"),
+    ("https://simpmusic.org/download", "https://github.com/danpropc/EzHarmony/releases"),
 ])
 
 replace_in_file("core/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/Ytmusic.kt", [
-    ("https://api.github.com/repos/maxrave-dev/SimpMusic/releases/latest", "https://api.github.com/repos/danpropc/EzMusic/releases/latest"),
+    ("https://api.github.com/repos/maxrave-dev/SimpMusic/releases/latest", "https://api.github.com/repos/danpropc/EzHarmony/releases/latest"),
 ])
 
 replace_in_file("core/data/src/commonMain/kotlin/com/maxrave/data/repository/UpdateRepositoryImpl.kt", [
-    ("https://github.com/maxrave-dev/SimpMusic/blob/dev/fastlane/metadata/android/en-US/changelogs/$${latestVersion.versionCode}.txt", "https://github.com/danpropc/EzMusic/releases"),
+    ("https://github.com/maxrave-dev/SimpMusic/blob/dev/fastlane/metadata/android/en-US/changelogs/$${latestVersion.versionCode}.txt", "https://github.com/danpropc/EzHarmony/releases"),
 ])
 
 replace_in_file("core/service/discord/src/commonMain/kotlin/org/simpmusic/discord/DiscordRpc.kt", [
-    ('"Visit SimpMusic" to "https://github.com/maxrave-dev/SimpMusic"', '"Visit EzHarmony" to "https://github.com/danpropc/EzMusic"'),
+    ('"Visit SimpMusic" to "https://github.com/maxrave-dev/SimpMusic"', '"Visit EzHarmony" to "https://github.com/danpropc/EzHarmony"'),
 ])
 
 replace_in_file("core/service/kizzy/src/commonMain/kotlin/com/my/kizzy/DiscordRPC.kt", [
-    ('"Visit SimpMusic" to "https://github.com/maxrave-dev/SimpMusic"', '"Visit EzHarmony" to "https://github.com/danpropc/EzMusic"'),
+    ('"Visit SimpMusic" to "https://github.com/maxrave-dev/SimpMusic"', '"Visit EzHarmony" to "https://github.com/danpropc/EzHarmony"'),
 ])
 
 replace_in_file("iosApp/Configuration/Config.xcconfig", [

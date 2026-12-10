@@ -109,6 +109,7 @@ import com.maxrave.domain.data.entities.SongEntity
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.utils.connectArtists
 import com.maxrave.logger.Logger
+import com.maxrave.simpmusic.IosDeviceFlavor
 import com.maxrave.simpmusic.Platform
 import com.maxrave.simpmusic.expect.toggleMiniPlayer
 import com.maxrave.simpmusic.expect.ui.PlatformBackdrop
@@ -116,6 +117,7 @@ import com.maxrave.simpmusic.extension.LeftToRight
 import com.maxrave.simpmusic.extension.elapsedLabel
 import com.maxrave.simpmusic.extension.formatDuration
 import com.maxrave.simpmusic.extension.titleMarquee
+import com.maxrave.simpmusic.getIosDeviceFlavor
 import com.maxrave.simpmusic.getPlatform
 import com.maxrave.simpmusic.ui.component.ExplicitBadge
 import com.maxrave.simpmusic.ui.component.HeartCheckBox
@@ -127,6 +129,7 @@ import com.maxrave.simpmusic.ui.component.liquidGlass
 import com.maxrave.simpmusic.ui.component.rememberGlassLuminance
 import com.maxrave.simpmusic.ui.component.rememberHolderPainter
 import com.maxrave.simpmusic.ui.icon.Close
+import com.maxrave.simpmusic.ui.icon.FastForward
 import com.maxrave.simpmusic.ui.icon.Headphones
 import com.maxrave.simpmusic.ui.icon.OpenInFull
 import com.maxrave.simpmusic.ui.icon.PictureInPictureAlt
@@ -267,11 +270,12 @@ fun MiniPlayer(
         job4.join()
     }
 
-    if (getPlatform() == Platform.Android) {
+    val isIosPhone = getIosDeviceFlavor() == IosDeviceFlavor.IPHONE
+    if (getPlatform() == Platform.Android || isIosPhone) {
         // One shape for both the Card and the clip below. They must not diverge: the clip wraps
         // the Card's own background draw, so the larger radius wins and silently becomes the
         // visible one.
-        val miniPlayerShape = CircleShape
+        val miniPlayerShape = if (isIosPhone) RoundedCornerShape(16.dp) else CircleShape
         // Without glass the card follows the theme, not the playing artwork.
         val cardColor =
             if (isLiquidGlassEnabled == DataStoreManager.TRUE) {
@@ -419,7 +423,7 @@ fun MiniPlayer(
                                     error = rememberHolderPainter(),
                                     contentDescription = null,
                                     // Crop in the circle: FillWidth would leave bands around a 16:9 video thumbnail.
-                                    contentScale = if (isFlat) ContentScale.Crop else ContentScale.FillWidth,
+                                    contentScale = if (isFlat || isIosPhone) ContentScale.Crop else ContentScale.FillWidth,
                                     modifier =
                                         Modifier
                                             .size(if (isFlat) 26.dp else 40.dp)
@@ -515,49 +519,90 @@ fun MiniPlayer(
                     // Flat: 40dp in the 56dp pill leaves an even 8dp ring.
                     val controlSize = if (isFlat) 40.dp else 48.dp
                     val playColor = if (isFlat) MaterialTheme.colorScheme.onPrimary else textColor
-                    Spacer(modifier = Modifier.width(if (isFlat) 8.dp else 15.dp))
-                    // background(shape), not clip: the heart's like-burst draws outside its bounds.
-                    Box(
-                        modifier =
-                            if (isFlat) {
+                    if (isIosPhone) {
+                        // Apple Music iPhone MiniPlayer controls: Play/Pause + Next track button
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier =
                                 Modifier
                                     .size(controlSize)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                            } else {
-                                Modifier
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        HeartCheckBox(checked = liked, size = 30, tint = textColor) {
-                            sharedViewModel.onUIEvent(UIEvent.ToggleLike)
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(if (isFlat) 8.dp else 15.dp))
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(controlSize)
-                                .then(if (isFlat) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Crossfade(targetState = loading, label = "") {
-                            if (it) {
-                                Box(modifier = Modifier.size(controlSize), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        color = playColor,
-                                        strokeWidth = 3.dp,
-                                    )
-                                }
-                            } else {
-                                PlayPauseButton(isPlaying = isPlaying, modifier = Modifier.size(controlSize), tint = playColor) {
-                                    sharedViewModel.onUIEvent(UIEvent.PlayPause)
+                                    .then(if (isFlat) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Crossfade(targetState = loading, label = "") {
+                                if (it) {
+                                    Box(modifier = Modifier.size(controlSize), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            color = playColor,
+                                            strokeWidth = 3.dp,
+                                        )
+                                    }
+                                } else {
+                                    PlayPauseButton(isPlaying = isPlaying, modifier = Modifier.size(controlSize), tint = playColor) {
+                                        sharedViewModel.onUIEvent(UIEvent.PlayPause)
+                                    }
                                 }
                             }
                         }
-                    }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(
+                            onClick = { sharedViewModel.onUIEvent(UIEvent.Next) },
+                            modifier = Modifier.size(controlSize),
+                        ) {
+                            Icon(
+                                imageVector = SimpIcons.FastForward,
+                                contentDescription = "Next",
+                                tint = textColor,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    } else {
+                        Spacer(modifier = Modifier.width(if (isFlat) 8.dp else 15.dp))
+                        // background(shape), not clip: the heart's like-burst draws outside its bounds.
+                        Box(
+                            modifier =
+                                if (isFlat) {
+                                    Modifier
+                                        .size(controlSize)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                                } else {
+                                    Modifier
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            HeartCheckBox(checked = liked, size = 30, tint = textColor) {
+                                sharedViewModel.onUIEvent(UIEvent.ToggleLike)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(if (isFlat) 8.dp else 15.dp))
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(controlSize)
+                                    .then(if (isFlat) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Crossfade(targetState = loading, label = "") {
+                                if (it) {
+                                    Box(modifier = Modifier.size(controlSize), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            color = playColor,
+                                            strokeWidth = 3.dp,
+                                        )
+                                    }
+                                } else {
+                                    PlayPauseButton(isPlaying = isPlaying, modifier = Modifier.size(controlSize), tint = playColor) {
+                                        sharedViewModel.onUIEvent(UIEvent.PlayPause)
+                                    }
+                                }
+                            }
+                        }
 
-                    Spacer(modifier = Modifier.width(if (isFlat) 8.dp else 15.dp))
+                        Spacer(modifier = Modifier.width(if (isFlat) 8.dp else 15.dp))
+                    }
                 }
                 // The flat card shows progress as the ring around its artwork instead.
                 if (!isFlat) {

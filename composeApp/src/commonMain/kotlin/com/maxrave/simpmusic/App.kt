@@ -613,14 +613,12 @@ fun App(
                             ) {
                                 MiniPlayer(
                                     Modifier
-                                        // 56dp card + the 4dp gap below.
-                                        .height(60.dp)
+                                        .height(if (getPlatform() == Platform.iOS) 64.dp else 60.dp)
                                         .fillMaxWidth()
                                         .padding(
-                                            // The bottom bar's own 16dp, so both edges line up.
-                                            horizontal = 16.dp,
+                                            horizontal = if (getPlatform() == Platform.iOS) 12.dp else 16.dp,
                                         ).padding(
-                                            bottom = 4.dp,
+                                            bottom = if (getPlatform() == Platform.iOS) 6.dp else 4.dp,
                                         ),
                                     backdrop = backdrop,
                                     navController = navController,
@@ -672,14 +670,19 @@ fun App(
                         ),
                 ) {
                     val tabletMiniPlayer: @Composable (Modifier) -> Unit = { modifier ->
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = isShowMiniPlayer && isTablet && !isInFullscreen,
-                            modifier = modifier,
-                            enter = fadeIn() + slideInHorizontally(),
-                            exit = fadeOut(),
-                        ) {
-                            MiniPlayer(
-                                if (getPlatform() == Platform.Android) {
+                        // Guard synchronously OUTSIDE AnimatedVisibility so tabletMiniPlayer is
+                        // immediately disposed if isTablet ever flips true -> false; otherwise its
+                        // exit animation stays alive inside the outer Box.layerBackdrop(backdrop)
+                        // and triggers a Skiko RuntimeShader feedback-loop crash on rotation.
+                        if (isTablet) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isShowMiniPlayer && !isInFullscreen,
+                                modifier = modifier,
+                                enter = fadeIn() + slideInHorizontally(),
+                                exit = fadeOut(),
+                            ) {
+                                MiniPlayer(
+                                    if (getPlatform() == Platform.Android) {
                                     Modifier
                                         // Glass keeps its 52dp card; the flat one is 56dp.
                                         .height(if (isLiquidGlassEnabled == TRUE) 56.dp else 60.dp)
@@ -721,6 +724,7 @@ fun App(
                                     isShowNowPlaylistScreen = true
                                 },
                             )
+                            }
                         }
                     }
                     Row(
@@ -980,7 +984,7 @@ fun App(
                                 onClick = {
                                     shouldShowUpdateDialog = false
                                     viewModel.showedUpdateDialog = false
-                                    openUrl("https://github.com/danpropc/EzMusic/releases")
+                                    openUrl("https://github.com/danpropc/EzHarmony/releases")
                                 },
                             ) {
                                 Text(

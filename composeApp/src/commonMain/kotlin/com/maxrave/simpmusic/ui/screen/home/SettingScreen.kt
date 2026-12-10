@@ -2760,18 +2760,18 @@ fun SettingScreen(
                 SettingGroup(
                     title = stringResource(Res.string.backup),
                     footer = {
-                        val beforeUrl = stringResource(Res.string.import_data_intro).substringBefore("https://github.com/danpropc/EzMusic")
-                        val afterUrl = stringResource(Res.string.import_data_intro).substringAfter("https://github.com/danpropc/EzMusic")
+                        val beforeUrl = stringResource(Res.string.import_data_intro).substringBefore("https://github.com/danpropc/EzHarmony")
+                        val afterUrl = stringResource(Res.string.import_data_intro).substringAfter("https://github.com/danpropc/EzHarmony")
                         Text(
                             buildAnnotatedString {
                                 append(beforeUrl)
                                 withLink(
                                     LinkAnnotation.Url(
-                                        "https://github.com/danpropc/EzMusic",
+                                        "https://github.com/danpropc/EzHarmony",
                                         TextLinkStyles(style = SpanStyle(color = MaterialTheme.colorScheme.primary)),
                                     ),
                                 ) {
-                                    append("https://github.com/danpropc/EzMusic")
+                                    append("https://github.com/danpropc/EzHarmony")
                                 }
                                 append(afterUrl)
                             },
@@ -2983,9 +2983,9 @@ fun SettingScreen(
                     )
                     SettingItem(
                         title = stringResource(Res.string.github),
-                        subtitle = "danpropc/EzMusic",
+                        subtitle = "danpropc/EzHarmony",
                         onClick = {
-                            uriHandler.openUri("https://github.com/danpropc/EzMusic")
+                            uriHandler.openUri("https://github.com/danpropc/EzHarmony")
                         },
                     )
                     SettingItem(

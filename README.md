@@ -8,14 +8,14 @@
 
 Ported and maintained by **[danpropc](https://github.com/danpropc)**.
 
-[![Latest Release](https://img.shields.io/github/v/release/danpropc/EzMusic?include_prereleases&style=for-the-badge&color=ff2d55&label=Release)](https://github.com/danpropc/EzMusic/releases)
-[![Downloads](https://img.shields.io/github/downloads/danpropc/EzMusic/total?style=for-the-badge&color=0a84ff&label=Downloads)](https://github.com/danpropc/EzMusic/releases)
-[![License: GPL v3](https://img.shields.io/github/license/danpropc/EzMusic?style=for-the-badge&color=30d158)](LICENSE)
+[![Latest Release](https://img.shields.io/github/v/release/danpropc/EzHarmony?include_prereleases&style=for-the-badge&color=ff2d55&label=Release)](https://github.com/danpropc/EzHarmony/releases)
+[![Downloads](https://img.shields.io/github/downloads/danpropc/EzHarmony/total?style=for-the-badge&color=0a84ff&label=Downloads)](https://github.com/danpropc/EzHarmony/releases)
+[![License: GPL v3](https://img.shields.io/github/license/danpropc/EzHarmony?style=for-the-badge&color=30d158)](LICENSE)
 
-[![Build Unsigned iOS IPA](https://github.com/danpropc/EzMusic/actions/workflows/ios-ipa.yml/badge.svg)](https://github.com/danpropc/EzMusic/actions/workflows/ios-ipa.yml)
-[![Auto-Sync Releases](https://github.com/danpropc/EzMusic/actions/workflows/upstream-sync.yml/badge.svg)](https://github.com/danpropc/EzMusic/actions/workflows/upstream-sync.yml)
+[![Build Unsigned iOS IPA](https://github.com/danpropc/EzHarmony/actions/workflows/ios-ipa.yml/badge.svg)](https://github.com/danpropc/EzHarmony/actions/workflows/ios-ipa.yml)
+[![Auto-Sync Releases](https://github.com/danpropc/EzHarmony/actions/workflows/upstream-sync.yml/badge.svg)](https://github.com/danpropc/EzHarmony/actions/workflows/upstream-sync.yml)
 
-[Download IPA](https://github.com/danpropc/EzMusic/releases) • [Features](#-features) • [Installation](#-download--installation) • [Build from Source](#-building-from-source) • [License](#-license)
+[Download IPA](https://github.com/danpropc/EzHarmony/releases) • [Features](#-features) • [Installation](#-download--installation) • [Build from Source](#-building-from-source) • [License](#-license)
 
 </div>
 
@@ -53,7 +53,7 @@ Ported and maintained by **[danpropc](https://github.com/danpropc)**.
 ### iPhone & iPad (`EzHarmony-iPhone.ipa` & `EzHarmony-iPad.ipa`)
 > **Requirements:** iOS / iPadOS **16.0 or newer** • Bundle ID: `com.danpropc.ezharmony`
 
-1. Download the build for your device from the [**Releases**](https://github.com/danpropc/EzMusic/releases) page:
+1. Download the build for your device from the [**Releases**](https://github.com/danpropc/EzHarmony/releases) page:
    - **`EzHarmony-iPhone.ipa`** — Dedicated iPhone build (`UIDeviceFamily = 1`, vertical Apple Music lyrics & player layout).
    - **`EzHarmony-iPad.ipa`** — Dedicated iPad build (`UIDeviceFamily = 2`, full-screen 2-column Apple Music Split View lyrics & player layout with Shuffle/Repeat, volume slider, and AirPlay).
 2. Sideload the unsigned IPA using your preferred tool:
@@ -85,8 +85,8 @@ This repository includes automated GitHub Actions pipelines so new builds stay f
 
 ### Build Unsigned iPhone & iPad IPAs (macOS)
 ```bash
-git clone https://github.com/danpropc/EzMusic.git
-cd EzMusic
+git clone https://github.com/danpropc/EzHarmony.git
+cd EzHarmony
 ./scripts/build-ios-ipa.sh --both
 ```
 The two unsigned IPAs will be generated at:
@@ -115,7 +115,7 @@ dist/EzHarmony-iPad.ipa
 ## 📁 Project Structure
 
 ```text
-EzMusic/
+EzHarmony/
 ├── iosApp/                         # Xcode project, SwiftUI host, Assets/AppIcon, Config.xcconfig
 ├── composeApp/                     # Shared Compose Multiplatform UI + iOS/iPadOS/Android/Desktop targets
 ├── core/
@@ -135,7 +135,7 @@ EzMusic/
 - **Free, Open-Source & Non-Commercial:** EzHarmony is a free, open-source project provided for personal and educational use with no ads, subscriptions, or monetization.
 - **Third-Party Client:** EzHarmony acts solely as a third-party client interfacing with publicly accessible YouTube / YouTube Music endpoints. It does not host, store, or distribute copyrighted audio or video files.
 - **Support Creators:** Please consider supporting artists and creators directly (e.g., via [YouTube Premium](https://www.youtube.com/premium)).
-- **As-Is Warranty:** This software is provided *"AS IS"* without warranty of any kind. Users are responsible for complying with applicable local laws and platform Terms of Service. For code or repository inquiries, please open an issue on [GitHub Issues](https://github.com/danpropc/EzMusic/issues).
+- **As-Is Warranty:** This software is provided *"AS IS"* without warranty of any kind. Users are responsible for complying with applicable local laws and platform Terms of Service. For code or repository inquiries, please open an issue on [GitHub Issues](https://github.com/danpropc/EzHarmony/issues).
 
 ---
 
