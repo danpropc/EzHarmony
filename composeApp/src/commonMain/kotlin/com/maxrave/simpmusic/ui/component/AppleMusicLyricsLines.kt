@@ -79,13 +79,11 @@ private const val MIN_LINE_ALPHA = 0.25f
 // intro nowhere is where we are. It also has to stay readable, since this is exactly when someone
 // glances down to see what is coming. One flat value, deliberately not the distance falloff, or
 // the top of the sheet would read as the active line by being the brightest thing on it.
-private const val PRE_ROLL_LINE_ALPHA = 0.6f
+private const val PRE_ROLL_LINE_ALPHA = 0.72f
 
-// The unsung REMAINDER of the line currently being sung — "ce" in "dan|ce". It has to be clearly
-// grey against the white of what has already been sung, or the wipe carries no contrast and the
-// line never reads as lighting up. Classic's DimRichPendingColor is LightGray at 60%, far too
-// close to white for that.
-internal val AppleMusicPendingWordColor = Color(0xFF8E8E8E)
+// The unsung REMAINDER of the line currently being sung — translucent white so it naturally
+// inherits the blurred artwork's warm/cool hue (like Apple Music's "Ngồi trên xe anh đi").
+internal val AppleMusicPendingWordColor = Color.White.copy(alpha = 0.52f)
 
 /**
  * Apple sets lyrics far larger than body copy — a line fills most of the width and wraps after a
@@ -146,10 +144,9 @@ internal val AppleMusicTranslatedColor = Color.White.copy(alpha = 0.78f)
 // reading is the one you stop needing once you know the song, so it recedes first.
 internal val AppleMusicRomanizedColor = Color.White.copy(alpha = 0.62f)
 
-// The line NOT being sung is grey, full stop — white at reduced opacity is still white on a dark
-// page, which is why every line looked equally lit no matter how the alpha was tuned. This is the
-// single biggest signal separating the sung line from the rest; blur and opacity only refine it.
-internal val AppleMusicInactiveLineColor = Color(0xFF9B9B9B)
+// Translucent white so inactive lines blend harmonically with warm or cool blurred artwork
+// backdrops (e.g. warm amber/brown or cool slate) rather than reading as flat opaque grey.
+internal val AppleMusicInactiveLineColor = Color.White.copy(alpha = 0.58f)
 
 // Passing this to a rich-synced line is what ENABLES AMLL's emphasis maths in AnimatedWord; the
 // alpha and radius here are placeholders, because that code computes both from the word's own
@@ -193,7 +190,7 @@ fun Modifier.appleMusicLyricFocus(
     val scaleMultiplier = LocalAppleMusicLyricsScale.current
     val fontSizeDp = with(LocalDensity.current) { (AppleMusicLyricFontSize * scaleMultiplier).toDp() }
     val targetBlur: Dp =
-        if (!blurEnabled || allLinesCurrent || !hasActiveLine || distanceFromCurrent == 0) {
+        if (!blurEnabled || allLinesCurrent || distance == 0) {
             0.dp
         } else {
             fontSizeDp * (distance * BLUR_PER_LINE_EM).coerceAtMost(BLUR_MAX_EM)
@@ -203,16 +200,15 @@ fun Modifier.appleMusicLyricFocus(
             // Ahead of the [hasActiveLine] branch, because an unsynced sheet satisfies both and
             // wants the opposite answer: every line is the sung line, so every line is fully lit.
             allLinesCurrent -> ACTIVE_LINE_ALPHA
-            // Checked before the distance test: the caller passes distance 0 for every line while
-            // no line is active, and 0 otherwise means "this is the sung line". Read in the other
-            // order, the whole sheet would take the sung line's full opacity during an intro.
-            !hasActiveLine -> PRE_ROLL_LINE_ALPHA
+            // During pre-roll (e.g. 0:00 before line 0 starts), line 0 sits crisp at
+            // PRE_ROLL_LINE_ALPHA while subsequent lines gently fall off in depth of field.
+            !hasActiveLine -> (PRE_ROLL_LINE_ALPHA - distance * 0.16f).coerceAtLeast(MIN_LINE_ALPHA)
             distanceFromCurrent == 0 -> ACTIVE_LINE_ALPHA
             else -> (1f - distance * ALPHA_FALLOFF_PER_LINE).coerceAtLeast(MIN_LINE_ALPHA)
         }
     val targetScale =
         if (!allLinesCurrent && hasActiveLine && distanceFromCurrent == 0) {
-            1.032f
+            1.028f
         } else {
             1f
         }

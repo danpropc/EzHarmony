@@ -76,6 +76,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.maxrave.common.Config.MAIN_PLAYER
 import com.maxrave.domain.mediaservice.handler.MediaPlayerHandler
 import com.maxrave.domain.mediaservice.handler.RepeatState
+import com.maxrave.simpmusic.IosDeviceFlavor
 import com.maxrave.simpmusic.Platform
 import com.maxrave.simpmusic.expect.ui.DeviceVolumeController
 import com.maxrave.simpmusic.expect.ui.MediaPlayerView
@@ -87,6 +88,7 @@ import com.maxrave.simpmusic.expect.ui.toImageBitmap
 import com.maxrave.simpmusic.extension.LeftToRight
 import com.maxrave.simpmusic.extension.smoothScrimBrush
 import com.maxrave.simpmusic.extension.titleMarquee
+import com.maxrave.simpmusic.getIosDeviceFlavor
 import com.maxrave.simpmusic.getPlatform
 import com.maxrave.simpmusic.ui.component.LocalAppleMusicLyricsScale
 import com.maxrave.simpmusic.ui.component.LyricText
@@ -95,21 +97,27 @@ import com.maxrave.simpmusic.ui.component.LiquidGlassIconButton
 import com.maxrave.simpmusic.ui.component.LyricsFlowBackground
 import com.maxrave.simpmusic.ui.component.rememberAnimatedLyricsBackground
 import com.maxrave.simpmusic.ui.component.rememberHolderPainter
+import com.maxrave.simpmusic.ui.icon.Airplay
+import com.maxrave.simpmusic.ui.icon.FormatListBulleted
 import com.maxrave.simpmusic.ui.icon.Forward5
 import com.maxrave.simpmusic.ui.icon.Fullscreen
+import com.maxrave.simpmusic.ui.icon.Lyrics
 import com.maxrave.simpmusic.ui.icon.Replay5
 import com.maxrave.simpmusic.ui.icon.SimpIcons
 import com.maxrave.simpmusic.ui.icon.Subtitles
 import com.maxrave.simpmusic.ui.icon.SubtitlesOff
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicBottomCluster
+import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicDockButton
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicHeaderActions
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicLyricStrip
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicLyricsView
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicMeshBackdrop
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicOutputSheet
+import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicPlaybackControls
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicQueueView
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicTypography
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicView
+import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicVolumeRow
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.appleMusicFadeBetween
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.appleMusicGradientColorAt
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.appleMusicVerticalFadeEdges
@@ -143,11 +151,12 @@ fun NowPlayingContentAppleMusic(
     // the right holder WITHIN a session (it survives rotation without a round trip), the view model
     // just supplies where the user was last.
     val sharedViewModel: SharedViewModel = koinInject()
+    val iosFlavor = remember { getIosDeviceFlavor() }
     var viewState by rememberSaveable {
         mutableStateOf(
             sharedViewModel.lastPlayerViewTab.value
                 ?.let { saved -> AppleMusicView.entries.firstOrNull { it.name == saved } }
-                ?: AppleMusicView.MAIN,
+                ?: if (iosFlavor == IosDeviceFlavor.IPAD) AppleMusicView.LYRICS else AppleMusicView.MAIN,
         )
     }
     LaunchedEffect(viewState) { sharedViewModel.setLastPlayerViewTab(viewState.name) }
@@ -155,14 +164,6 @@ fun NowPlayingContentAppleMusic(
     // Lyrics can disappear mid-session (provider swap gone offline, a track that simply has none)
     // — fall back to MAIN rather than stranding the user on an empty body, matching the dock's own
     // disabled-Lyrics-button gate.
-    //
-    // The wait is the whole point. Every track change rebuilds NowPlayingScreenData from scratch
-    // with lyricsData = null and only THEN fetches (SharedViewModel.kt:342), so "null" is the
-    // normal state of every song for as long as the request takes. Reacting to it immediately —
-    // which is what this did — threw the user out of the lyrics tab on every single skip, even
-    // when the incoming track had lyrics arriving a moment later. Lyrics landing restarts this
-    // effect and cancels the wait, so the fallback only ever fires for a track that really has
-    // none.
     LaunchedEffect(state.screenData.lyricsData, viewState) {
         if (viewState != AppleMusicView.LYRICS || state.screenData.lyricsData != null) return@LaunchedEffect
         delay(LYRICS_ABSENCE_GRACE_MS)
@@ -192,20 +193,12 @@ fun NowPlayingContentAppleMusic(
     val typography = rememberAppleMusicTypography()
     val localDensity = LocalDensity.current
 
-    // The canvas page is black and every other state is the artwork gradient — but the swap must
-    // NOT be instant. viewState flips the moment a tab is tapped, while the Crossfade below still
-    // spends 300ms fading MAIN out: a hard swap repaints the page bright underneath a canvas that
-    // is still on screen, which is the flicker when leaving MAIN for Queue/Lyrics and again on the
-    // way back. Fading the black layer on the SAME 300ms curve keeps the two in step.
     val canvasBackdropAlpha by animateFloatAsState(
         targetValue = if (showCanvasBackdrop && fullscreenCanvas) 1f else 0f,
         animationSpec = tween(300),
         label = "appleMusicCanvasBackdrop",
     )
 
-    // Where the sound leaves by. The player lists its own outputs; while casting, the receiver is
-    // the answer instead. Named by the same rule the output sheet uses, so the caption and the
-    // ticked row can never disagree.
     val player = koinInject<MediaPlayerHandler>().player
     val audioOutputs by player.audioOutputs.collectAsStateWithLifecycle()
     val activeOutputName = audioOutputs.firstOrNull { it.isActive }?.displayName()
@@ -213,18 +206,18 @@ fun NowPlayingContentAppleMusic(
     var showOutputSheet by rememberSaveable { mutableStateOf(false) }
     val openOutput = { showOutputSheet = true }
 
-    // Backdrop source for the Desktop dismiss button below. The glass layers MUST be a sibling of
-    // the button, never its parent: nesting the button inside the source is the render-feedback
-    // loop that crashes the RuntimeShader.
     val panelBackdrop = rememberBackdrop(Color.Black)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        val isIpadSplit = getPlatform() == Platform.iOS && maxWidth >= 760.dp
-        val isIpadPortrait = getPlatform() == Platform.iOS && maxWidth >= 600.dp && maxWidth < 760.dp
+        // Dedicated iPad IPA (`EzHarmony-iPad.ipa`) uses Apple Music iPad Split View whenever
+        // width allows two columns (landscape + full-screen portrait iPad).
+        // Dedicated iPhone IPA (`EzHarmony-iPhone.ipa`) ALWAYS uses the vertical iPhone layout.
+        val isIpadSplit = iosFlavor == IosDeviceFlavor.IPAD && maxWidth >= 660.dp
+        val isIpadNarrow = iosFlavor == IosDeviceFlavor.IPAD && maxWidth < 660.dp
         val lyricsScale =
             when {
-                isIpadSplit -> 1.20f
-                isIpadPortrait -> 1.12f
+                isIpadSplit -> 1.28f
+                isIpadNarrow -> 1.12f
                 else -> 1.0f
             }
 
@@ -236,9 +229,6 @@ fun NowPlayingContentAppleMusic(
                 seedColor = seedColor,
                 animate = viewState != AppleMusicView.MAIN || isIpadSplit,
             )
-            // Flat black only for a CANVAS (it fills the screen). A video letterboxes, so a black page
-            // turns the bars above and below it into dead black slabs — keep the artwork-tinted
-            // gradient there.
             if (canvasBackdropAlpha > 0f && !isIpadSplit) {
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = canvasBackdropAlpha)))
             }
@@ -246,9 +236,11 @@ fun NowPlayingContentAppleMusic(
 
         CompositionLocalProvider(LocalAppleMusicLyricsScale provides lyricsScale) {
             if (isIpadSplit) {
-                // Dedicated iPadOS Apple Music layout: spacious centered stage on MAIN, and a true
-                // 2-column Split View (Artwork + Controls left, live Apple Music Lyrics or Queue right)
-                // when LYRICS or QUEUE is active.
+                // Dedicated iPadOS Apple Music layout matching Apple Music iPad ("đôi khi"):
+                // 2-column Split View with square artwork + title + scrubber/Lossless pill +
+                // 5-button Shuffle/Prev/Play/Next/Repeat + Volume + bottom-left AirPlay on left,
+                // and full-height Apple Music Lyrics + top-right sparkle-mic + bottom-right
+                // Lyrics/Queue buttons on right.
                 AppleMusicIpadLayout(
                     state = state,
                     actions = actions,
@@ -261,17 +253,18 @@ fun NowPlayingContentAppleMusic(
                     outputName = outputName,
                     onOpenOutput = openOutput,
                     statusBarTop = with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() },
+                    bottomInset = with(localDensity) { WindowInsets.systemBars.getBottom(localDensity).toDp() },
                 )
             } else {
-                // iPhone (compact) & iPad Portrait: vertical Apple Music layout, with comfortable
-                // centered width constraints on iPad Portrait so controls never stretch edge-to-edge.
+                // Dedicated iPhone Apple Music layout matching Apple Music iOS ("Vì Anh Đâu Có Biết"),
+                // and narrow iPad Slide Over multitasking fallback.
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     val containerModifier =
-                        if (isIpadPortrait) {
-                            Modifier.fillMaxHeight().widthIn(max = 580.dp).fillMaxWidth()
+                        if (isIpadNarrow) {
+                            Modifier.fillMaxHeight().widthIn(max = 560.dp).fillMaxWidth()
                         } else {
                             Modifier.fillMaxSize()
                         }
@@ -352,7 +345,7 @@ fun NowPlayingContentAppleMusic(
                     Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = with(localDensity) { WindowInsets.statusBars.getTop(localDensity).toDp() })
-                        .size(width = 64.dp, height = GRABBER_HEIGHT)
+                        .size(width = 72.dp, height = GRABBER_HEIGHT)
                         .clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
@@ -362,9 +355,9 @@ fun NowPlayingContentAppleMusic(
                 Box(
                     modifier =
                         Modifier
-                            .size(width = 36.dp, height = 5.dp)
+                            .size(width = if (isIpadSplit) 48.dp else 38.dp, height = 4.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.35f)),
+                            .background(Color.White.copy(alpha = 0.38f)),
                 )
             }
         }
@@ -383,12 +376,14 @@ fun NowPlayingContentAppleMusic(
 }
 
 /**
- * Dedicated iPadOS Apple Music Now Playing layout:
- * - On [AppleMusicView.MAIN]: centered square artwork with soft shadow, lyric preview strip, and
- *   proportioned transport controls so nothing stretches across a wide iPad canvas.
- * - On [AppleMusicView.LYRICS] / [AppleMusicView.QUEUE]: true 2-column iPad Split View with large
- *   artwork + playback controls permanently accessible on the left (43%) and full-height Apple Music
- *   Lyrics or Up Next Queue on the right (57%).
+ * Dedicated iPadOS Apple Music Now Playing layout (1:1 with native Apple Music iPad Split View):
+ * - On [AppleMusicView.MAIN]: spacious centered square artwork + aligned controls + bottom AirPlay/Lyrics/Queue bar.
+ * - On [AppleMusicView.LYRICS] / [AppleMusicView.QUEUE]: true 2-column iPad Split View:
+ *   - Left (42%): Square rounded artwork, aligned title/artist + Star + •••, thin capsule scrubber with
+ *     elapsed / Lossless-style quality pill / remaining, 5-button Shuffle/Prev/Play/Next/Repeat transport,
+ *     real iOS volume slider, and bottom-left AirPlay icon.
+ *   - Right (58%): Full-height Apple Music Lyrics (with top-right floating LyricsSparkles tools button) or
+ *     Up Next Queue, with bottom-right active frosted Lyrics pill + Queue list icon aligned with AirPlay.
  */
 @Composable
 private fun AppleMusicIpadLayout(
@@ -403,161 +398,244 @@ private fun AppleMusicIpadLayout(
     outputName: String?,
     onOpenOutput: () -> Unit,
     statusBarTop: Dp,
+    bottomInset: Dp,
 ) {
     val isSplitPane = viewState != AppleMusicView.MAIN
     val context = LocalPlatformContext.current
     val holder = rememberHolderPainter()
+    val ipadActiveContainer = Color.White.copy(alpha = 0.82f)
+    val ipadActiveContent = Color(0xFF1C1C1E)
 
     BoxWithConstraints(
         modifier =
             Modifier
                 .fillMaxSize()
-                .padding(top = statusBarTop + 20.dp, bottom = 12.dp),
+                .padding(
+                    top = statusBarTop + 26.dp,
+                    bottom = bottomInset + 18.dp,
+                    start = 42.dp,
+                    end = 42.dp,
+                ),
     ) {
-        val artSize =
+        val leftColumnWidth =
             if (isSplitPane) {
-                minOf(maxWidth * 0.34f, maxHeight * 0.42f, 360.dp)
+                minOf(maxWidth * 0.40f, maxHeight * 0.56f, 420.dp)
             } else {
-                minOf(maxWidth * 0.44f, maxHeight * 0.48f, 420.dp)
+                minOf(maxWidth * 0.48f, maxHeight * 0.50f, 440.dp)
             }
 
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = if (isSplitPane) 28.dp else 0.dp),
-            horizontalArrangement = if (isSplitPane) Arrangement.spacedBy(28.dp) else Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Left column (Split View) or centered stage (Main View)
-            Column(
-                modifier =
-                    if (isSplitPane) {
-                        Modifier.weight(0.43f).fillMaxHeight()
-                    } else {
-                        Modifier.widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight()
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+        Box(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = if (isSplitPane) Arrangement.spacedBy(48.dp) else Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
+                // Left column (Split View) or centered stage (Main View)
+                Column(
                     modifier =
                         Modifier
-                            .size(artSize)
-                            .shadow(elevation = 28.dp, shape = RoundedCornerShape(16.dp), clip = false)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black.copy(alpha = 0.25f)),
+                            .width(leftColumnWidth)
+                            .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val animatedArtwork = state.screenData.canvasData?.takeIf { it.isAnimatedArtwork() }
-                    val isVideo = state.screenData.canvasData == null && state.screenData.isVideo && state.shouldShowVideo
-                    when {
-                        animatedArtwork != null ->
-                            MediaPlayerView(
-                                url = animatedArtwork.url,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                    Spacer(modifier = Modifier.weight(0.7f))
 
-                        isVideo ->
-                            MediaPlayerView(
-                                url = MAIN_PLAYER,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(leftColumnWidth)
+                                .shadow(elevation = 24.dp, shape = RoundedCornerShape(14.dp), clip = false)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Black.copy(alpha = 0.25f)),
+                    ) {
+                        val animatedArtwork = state.screenData.canvasData?.takeIf { it.isAnimatedArtwork() }
+                        val isVideo = state.screenData.canvasData == null && state.screenData.isVideo && state.shouldShowVideo
+                        when {
+                            animatedArtwork != null ->
+                                MediaPlayerView(
+                                    url = animatedArtwork.url,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
 
-                        else ->
-                            AsyncImage(
-                                model =
-                                    ImageRequest
-                                        .Builder(context)
-                                        .data(state.screenData.thumbnailURL)
-                                        .diskCachePolicy(CachePolicy.ENABLED)
-                                        .crossfade(true)
-                                        .build(),
-                                placeholder = holder,
-                                error = holder,
-                                contentDescription = state.screenData.nowPlayingTitle,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                            isVideo ->
+                                MediaPlayerView(
+                                    url = MAIN_PLAYER,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+
+                            else ->
+                                AsyncImage(
+                                    model =
+                                        ImageRequest
+                                            .Builder(context)
+                                            .data(state.screenData.thumbnailURL)
+                                            .diskCachePolicy(CachePolicy.ENABLED)
+                                            .crossfade(true)
+                                            .build(),
+                                    placeholder = holder,
+                                    error = holder,
+                                    contentDescription = state.screenData.nowPlayingTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(22.dp))
+
+                    AppleMusicMainTitleRow(
+                        state = state,
+                        actions = actions,
+                        typography = typography,
+                        horizontalPadding = 0.dp,
+                    )
+
+                    if (!isSplitPane) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AppleMusicLyricStrip(
+                            state = state,
+                            typography = typography,
+                            onClick = { onSelectView(AppleMusicView.LYRICS) },
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    // Progress bar + Lossless-style quality badge + 5-button Shuffle/Prev/Play/Next/Repeat
+                    AppleMusicPlaybackControls(
+                        state = state,
+                        actions = actions,
+                        typography = typography,
+                        showShuffleAndRepeat = true,
+                        showQualityBadge = true,
+                    )
+
+                    deviceVolumeController?.let { controller ->
+                        Spacer(modifier = Modifier.height(20.dp))
+                        AppleMusicVolumeRow(controller = controller)
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // Bottom-left AirPlay icon (and Lyrics/Queue when centered in MAIN mode)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppleMusicDockButton(
+                            icon = SimpIcons.Airplay,
+                            active = false,
+                            activeColor = ipadActiveContainer,
+                            activeContentColor = ipadActiveContent,
+                            onClick = onOpenOutput,
+                        )
+                        if (!isSplitPane) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppleMusicDockButton(
+                                    icon = SimpIcons.Lyrics,
+                                    active = false,
+                                    activeColor = ipadActiveContainer,
+                                    activeContentColor = ipadActiveContent,
+                                    enabled = state.screenData.lyricsData != null,
+                                    onClick = { onSelectView(AppleMusicView.LYRICS) },
+                                )
+                                AppleMusicDockButton(
+                                    icon = SimpIcons.FormatListBulleted,
+                                    active = false,
+                                    activeColor = ipadActiveContainer,
+                                    activeContentColor = ipadActiveContent,
+                                    onClick = { onSelectView(AppleMusicView.QUEUE) },
+                                )
+                            }
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(if (isSplitPane) 24.dp else 28.dp))
+                // Right column: Full-height Apple Music Lyrics or Up Next Queue on iPad Split View
+                if (isSplitPane) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                    ) {
+                        Crossfade(
+                            targetState = viewState,
+                            animationSpec = tween(250),
+                            label = "ipadSplitRightPane",
+                            modifier = Modifier.fillMaxSize().padding(bottom = 52.dp),
+                        ) { pane ->
+                            when (pane) {
+                                AppleMusicView.LYRICS ->
+                                    AppleMusicLyricsView(
+                                        state = state,
+                                        actions = actions,
+                                        typography = typography,
+                                        viewState = pane,
+                                        onSelectView = onSelectView,
+                                        activePillContainer = activePillContainer,
+                                        activePillContent = activePillContent,
+                                        deviceVolumeController = deviceVolumeController,
+                                        outputName = outputName,
+                                        onOpenOutput = onOpenOutput,
+                                        showBottomCluster = false,
+                                        showCompactHeader = false,
+                                        ipadSplitMode = true,
+                                    )
 
-                AppleMusicMainTitleRow(
-                    state = state,
-                    actions = actions,
-                    typography = typography,
-                )
+                                AppleMusicView.QUEUE ->
+                                    AppleMusicQueueView(
+                                        state = state,
+                                        actions = actions,
+                                        typography = typography,
+                                        viewState = pane,
+                                        onSelectView = onSelectView,
+                                        activePillContainer = activePillContainer,
+                                        activePillContent = activePillContent,
+                                        deviceVolumeController = deviceVolumeController,
+                                        outputName = outputName,
+                                        onOpenOutput = onOpenOutput,
+                                        showCompactHeader = false,
+                                        showBottomCluster = false,
+                                    )
 
-                if (!isSplitPane) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    AppleMusicLyricStrip(
-                        state = state,
-                        typography = typography,
-                        onClick = { onSelectView(AppleMusicView.LYRICS) },
-                    )
-                } else {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
+                                AppleMusicView.MAIN -> Unit
+                            }
+                        }
 
-                AppleMusicBottomCluster(
-                    state = state,
-                    actions = actions,
-                    typography = typography,
-                    viewState = viewState,
-                    onSelectView = onSelectView,
-                    activePillContainer = activePillContainer,
-                    activePillContent = activePillContent,
-                    deviceVolumeController = deviceVolumeController,
-                    outputName = outputName,
-                    onOpenOutput = onOpenOutput,
-                    topPadding = 4.dp,
-                )
-            }
-
-            // Right column: Full-height Apple Music Lyrics or Up Next Queue on iPad Split View
-            if (isSplitPane) {
-                Box(
-                    modifier =
-                        Modifier
-                            .weight(0.57f)
-                            .fillMaxHeight(),
-                ) {
-                    Crossfade(targetState = viewState, animationSpec = tween(250), label = "ipadSplitRightPane") { pane ->
-                        when (pane) {
-                            AppleMusicView.LYRICS ->
-                                AppleMusicLyricsView(
-                                    state = state,
-                                    actions = actions,
-                                    typography = typography,
-                                    viewState = pane,
-                                    onSelectView = onSelectView,
-                                    activePillContainer = activePillContainer,
-                                    activePillContent = activePillContent,
-                                    deviceVolumeController = deviceVolumeController,
-                                    outputName = outputName,
-                                    onOpenOutput = onOpenOutput,
-                                    showBottomCluster = false,
-                                    showCompactHeader = false,
-                                )
-
-                            AppleMusicView.QUEUE ->
-                                AppleMusicQueueView(
-                                    state = state,
-                                    actions = actions,
-                                    typography = typography,
-                                    viewState = pane,
-                                    onSelectView = onSelectView,
-                                    activePillContainer = activePillContainer,
-                                    activePillContent = activePillContent,
-                                    deviceVolumeController = deviceVolumeController,
-                                    outputName = outputName,
-                                    onOpenOutput = onOpenOutput,
-                                    showCompactHeader = false,
-                                    showBottomCluster = false,
-                                )
-
-                            AppleMusicView.MAIN -> Unit
+                        // Bottom-right Lyrics (active bright circle) & Queue icons, aligned with bottom-left AirPlay
+                        Row(
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppleMusicDockButton(
+                                icon = SimpIcons.Lyrics,
+                                active = viewState == AppleMusicView.LYRICS,
+                                activeColor = ipadActiveContainer,
+                                activeContentColor = ipadActiveContent,
+                                enabled = state.screenData.lyricsData != null,
+                                onClick = {
+                                    onSelectView(
+                                        if (viewState == AppleMusicView.LYRICS) AppleMusicView.MAIN else AppleMusicView.LYRICS,
+                                    )
+                                },
+                            )
+                            AppleMusicDockButton(
+                                icon = SimpIcons.FormatListBulleted,
+                                active = viewState == AppleMusicView.QUEUE,
+                                activeColor = ipadActiveContainer,
+                                activeContentColor = ipadActiveContent,
+                                onClick = {
+                                    onSelectView(
+                                        if (viewState == AppleMusicView.QUEUE) AppleMusicView.MAIN else AppleMusicView.QUEUE,
+                                    )
+                                },
+                            )
                         }
                     }
                 }
@@ -1121,9 +1199,10 @@ internal fun AppleMusicMainTitleRow(
     state: NowPlayingContentState,
     actions: NowPlayingContentActions,
     typography: AppleMusicTypography,
+    horizontalPadding: Dp = if (getPlatform() == Platform.iOS) 24.dp else 20.dp,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

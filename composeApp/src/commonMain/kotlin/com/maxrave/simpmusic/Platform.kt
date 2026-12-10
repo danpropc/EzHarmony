@@ -10,6 +10,14 @@ sealed class Platform {
     fun osName(): String = getPlatformOsName()
 }
 
+enum class IosDeviceFlavor {
+    NONE,
+    IPHONE,
+    IPAD,
+}
+
 expect fun getPlatform(): Platform
+
+expect fun getIosDeviceFlavor(): IosDeviceFlavor
 
 internal expect fun getPlatformOsName(): String

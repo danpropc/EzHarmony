@@ -535,7 +535,13 @@ fun App(
     var isScrolledToTop by rememberSaveable {
         mutableStateOf(false)
     }
-    val isTablet = windowSize.isWidthAtLeastBreakpoint(WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val iosFlavor = remember { getIosDeviceFlavor() }
+    val isTablet =
+        when (iosFlavor) {
+            IosDeviceFlavor.IPHONE -> false
+            IosDeviceFlavor.IPAD -> true
+            IosDeviceFlavor.NONE -> windowSize.isWidthAtLeastBreakpoint(WIDTH_DP_MEDIUM_LOWER_BOUND)
+        }
     val isTabletLandscape = isTablet && currentOrientation() == Orientation.LANDSCAPE
     // On iPad, opening Now Playing presents the dedicated full-screen iPad Split-View player
     // (artwork + controls on the left, live Apple Music Lyrics / Queue on the right) rather than
@@ -591,12 +597,17 @@ fun App(
                         enter = fadeIn() + slideInHorizontally(),
                         exit = fadeOut(),
                     ) {
-                        // On Android and iPhone (iOS), both materials go through the folding bar, which draws
-                        // the mini player itself. Desktop keeps the always-open flat bar under its own one.
-                        val useFoldingBar = getPlatform() != Platform.Desktop || isLiquidGlassEnabled == TRUE
+                        // On Android, the folding bar draws the mini player itself.
+                        // On iPhone (iOS), LiquidGlassAppBottomNavigationBar wraps AppBottomNavigationBar
+                        // without an embedded mini player, so keep MiniPlayer rendered directly above the bar.
+                        val useFoldingBar =
+                            getPlatform() == Platform.Android ||
+                                (getPlatform() == Platform.Desktop && isLiquidGlassEnabled == TRUE)
                         Column {
                             AnimatedVisibility(
-                                isShowMiniPlayer && !useFoldingBar && isLiquidGlassEnabled == DataStoreManager.FALSE,
+                                isShowMiniPlayer &&
+                                    !useFoldingBar &&
+                                    (getPlatform() == Platform.iOS || isLiquidGlassEnabled == DataStoreManager.FALSE),
                                 enter = fadeIn() + slideInHorizontally(),
                                 exit = fadeOut(),
                             ) {

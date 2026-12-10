@@ -635,7 +635,7 @@ fun LyricsView(
                     // Signed distance from the line being sung. The shell is the only place that
                     // knows it, and it is the ONLY extra input the Apple Music renderer needs —
                     // which is why the split lives here and not inside the line items.
-                    val distanceFromCurrent = if (currentLineIndex < 0) 0 else index - currentLineIndex
+                    val distanceFromCurrent = if (currentLineIndex < 0) index else index - currentLineIndex
 
                     // Romanization is its OWN row, between the original and the translation, so the
                     // reader can follow the original script and still know how to pronounce it.

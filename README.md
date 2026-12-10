@@ -50,15 +50,17 @@ Ported and maintained by **[danpropc](https://github.com/danpropc)**.
 
 ## 📲 Download & Installation
 
-### iOS / iPadOS (`EzHarmony-iOS.ipa`)
+### iPhone & iPad (`EzHarmony-iPhone.ipa` & `EzHarmony-iPad.ipa`)
 > **Requirements:** iOS / iPadOS **16.0 or newer** • Bundle ID: `com.danpropc.ezharmony`
 
-1. Download the latest **`EzHarmony-iOS.ipa`** from the [**Releases**](https://github.com/danpropc/EzMusic/releases) page.
+1. Download the build for your device from the [**Releases**](https://github.com/danpropc/EzMusic/releases) page:
+   - **`EzHarmony-iPhone.ipa`** — Dedicated iPhone build (`UIDeviceFamily = 1`, vertical Apple Music lyrics & player layout).
+   - **`EzHarmony-iPad.ipa`** — Dedicated iPad build (`UIDeviceFamily = 2`, full-screen 2-column Apple Music Split View lyrics & player layout with Shuffle/Repeat, volume slider, and AirPlay).
 2. Sideload the unsigned IPA using your preferred tool:
-   - **TrollStore** (recommended on supported iOS versions): Share/open `EzHarmony-iOS.ipa` directly in TrollStore for permanent installation.
-   - **AltStore / SideStore**: Open the app → **My Apps** → **`+`** → select `EzHarmony-iOS.ipa`.
-   - **Sideloadly**: Connect your iPhone/iPad via USB, drag `EzHarmony-iOS.ipa` into Sideloadly, and click **Start**.
-   - **Feather / ESign / LiveContainer**: Import `EzHarmony-iOS.ipa`, sign with your certificate, and install.
+   - **TrollStore** (recommended on supported iOS/iPadOS versions): Share/open the `.ipa` directly in TrollStore for permanent installation.
+   - **AltStore / SideStore**: Open the app → **My Apps** → **`+`** → select the `.ipa`.
+   - **Sideloadly**: Connect your iPhone/iPad via USB, drag the `.ipa` into Sideloadly, and click **Start**.
+   - **Feather / ESign / LiveContainer**: Import the `.ipa`, sign with your certificate, and install.
 
 ---
 
@@ -68,8 +70,8 @@ This repository includes automated GitHub Actions pipelines so new builds stay f
 
 | Workflow | Purpose |
 |---|---|
-| [`ios-ipa.yml`](.github/workflows/ios-ipa.yml) | Builds the unsigned `EzHarmony-iOS.ipa` on `macos-15` (Xcode + Kotlin/Native `iosArm64`) and attaches it automatically to GitHub Releases on `v*` tags. |
-| [`upstream-sync.yml`](.github/workflows/upstream-sync.yml) | Runs every 6 hours (or manually via `workflow_dispatch`) to sync upstream updates while preserving the iOS/iPadOS port, EzHarmony branding, and `handoff.md`, verifying Kotlin/Native compilation before publishing a new release. |
+| [`ios-ipa.yml`](.github/workflows/ios-ipa.yml) | Builds both unsigned **`EzHarmony-iPhone.ipa`** and **`EzHarmony-iPad.ipa`** on `macos-15` (Xcode + Kotlin/Native `iosArm64`) and attaches them automatically to GitHub Releases on `v*` tags. |
+| [`upstream-sync.yml`](.github/workflows/upstream-sync.yml) | Runs every 6 hours (or manually via `workflow_dispatch`) to sync upstream updates while preserving the iOS/iPadOS port, EzHarmony branding, `README.md`, and `handoff.md`, verifying Kotlin/Native compilation before publishing a new release with both IPAs. |
 | [`android.yml`](.github/workflows/android.yml) | Builds Android FOSS APKs. |
 | [`desktop-package.yml`](.github/workflows/desktop-package.yml) | Packages Desktop builds for macOS, Windows, and Linux. |
 
@@ -81,15 +83,16 @@ This repository includes automated GitHub Actions pipelines so new builds stay f
 - **JDK 21** (Temurin recommended)
 - **macOS 15+ with Xcode 16+** (required only for linking/packaging the `.ipa` on `iosArm64`)
 
-### Build Unsigned iOS IPA (macOS)
+### Build Unsigned iPhone & iPad IPAs (macOS)
 ```bash
 git clone https://github.com/danpropc/EzMusic.git
 cd EzMusic
-./scripts/build-ios-ipa.sh
+./scripts/build-ios-ipa.sh --both
 ```
-The unsigned IPA will be generated at:
+The two unsigned IPAs will be generated at:
 ```text
-build/ios-ipa/EzHarmony-iOS.ipa
+dist/EzHarmony-iPhone.ipa
+dist/EzHarmony-iPad.ipa
 ```
 
 ### Verify Kotlin/Native iOS Compilation & Tests (Linux / macOS)

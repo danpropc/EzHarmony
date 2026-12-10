@@ -1,30 +1,19 @@
 #!/usr/bin/env bash
-# build-ios-ipa.sh — Build & package an unsigned SimpMusic iOS .ipa for sideloading
+# build-ios-ipa.sh — Build & package unsigned EzHarmony iOS/iPadOS .ipa files for sideloading
 # (AltStore / SideStore / Sideloadly / TrollStore / Feather / ESign).
 #
-# Pipeline:
-#   1. Run `xcodebuild` for scheme `iosApp`, configuration `Release`, SDK `iphoneos`
-#      (arm64) with code signing completely disabled:
-#        CODE_SIGN_IDENTITY=""
-#        CODE_SIGNING_REQUIRED=NO
-#        CODE_SIGNING_ALLOWED=NO
-#      During the "Compile Kotlin Framework" phase, Gradle links the static
-#      `ComposeApp.framework` and syncs Compose Multiplatform resources into
-#      `SimpMusic.app/compose-resources/`.
-#   2. Stage `SimpMusic.app` under `Payload/SimpMusic.app` and compress `Payload/`
-#      into `SimpMusic-iOS.ipa` (plus `SimpMusic.ipa` alongside it when using the
-#      default output directory).
-#   3. Inspect and verify the resulting `.ipa` archive structure to guarantee that
-#      `Payload/SimpMusic.app/Info.plist`, the Mach-O arm64 executable
-#      `Payload/SimpMusic.app/SimpMusic`, and `Payload/SimpMusic.app/compose-resources/`
-#      are all present and valid.
+# Supports dedicated device-targeted IPAs built from a single Kotlin/Native + Xcode compile:
+#   - EzHarmony-iPhone.ipa (UIDeviceFamily=[1], EzHarmonyDeviceFlavor=iphone, portrait iPhone UI)
+#   - EzHarmony-iPad.ipa   (UIDeviceFamily=[2], EzHarmonyDeviceFlavor=ipad, iPad Split-View UI)
 #
 # Usage:
 #   ./scripts/build-ios-ipa.sh [options] [output-ipa]
 #
 # Options:
-#   -o, --output <path>       Output .ipa file path (default: dist/EzHarmony-iOS.ipa;
-#                             also writes dist/EzHarmony.ipa when using default)
+#   --both                    Build & package BOTH dist/EzHarmony-iPhone.ipa and dist/EzHarmony-iPad.ipa
+#   --flavor <type>           Target flavor: iphone | ipad | universal (default: universal)
+#   --output-dir <dir>        Output directory when using --both (default: dist)
+#   -o, --output <path>       Output .ipa file path (single-flavor mode)
 #   --derived-data <dir>      Xcode DerivedData path (default: iosApp/build/DerivedData)
 #   --clean                   Clean Xcode build products before compiling
 #   --package-app <app-dir>   Skip xcodebuild and package + verify an existing .app bundle
@@ -32,7 +21,7 @@
 #   -h, --help                Show this help message
 #
 # Requirements (for full build):
-#   macOS host with Xcode 15+ (`xcodebuild`), JDK 17/21 (`JAVA_HOME`), `zip`, `unzip`.
+#   macOS host with Xcode 15+ (`xcodebuild`), JDK 17/21 (`JAVA_HOME`), `python3`, `zip`, `unzip`.
 
 set -euo pipefail
 
@@ -45,17 +34,18 @@ SDK="iphoneos"
 ARCH="arm64"
 APP_NAME="EzHarmony"
 
-DEFAULT_OUT_IPA="$REPO_ROOT/dist/EzHarmony-iOS.ipa"
-ALIAS_OUT_IPA="$REPO_ROOT/dist/EzHarmony.ipa"
+OUT_DIR="$REPO_ROOT/dist"
 OUT_IPA=""
 CUSTOM_OUTPUT=0
+BUILD_BOTH=0
+FLAVOR="universal"
 DERIVED_DATA_DIR="$REPO_ROOT/iosApp/build/DerivedData"
 DO_CLEAN=0
 PACKAGE_ONLY_APP=""
 VERIFY_ONLY_IPA=""
 
 usage() {
-  sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 log()  { printf '\033[1;34m[build-ios-ipa]\033[0m %s\n' "$*"; }
@@ -65,6 +55,20 @@ die()  { printf '\033[1;31m[FAIL]\033[0m %s\n' "$*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --both)
+      BUILD_BOTH=1
+      shift
+      ;;
+    --flavor)
+      [[ $# -ge 2 ]] || die "Missing value for $1"
+      FLAVOR="$2"
+      shift 2
+      ;;
+    --output-dir)
+      [[ $# -ge 2 ]] || die "Missing value for $1"
+      OUT_DIR="$2"
+      shift 2
+      ;;
     -o|--output)
       [[ $# -ge 2 ]] || die "Missing value for $1"
       OUT_IPA="$2"
@@ -109,8 +113,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "$OUT_IPA" ]]; then
-  OUT_IPA="$DEFAULT_OUT_IPA"
+case "$FLAVOR" in
+  iphone|ipad|universal) ;;
+  *) die "Invalid --flavor '$FLAVOR' (expected: iphone, ipad, or universal)" ;;
+esac
+
+if [[ "$BUILD_BOTH" -eq 0 && -z "$OUT_IPA" ]]; then
+  case "$FLAVOR" in
+    iphone)    OUT_IPA="$OUT_DIR/EzHarmony-iPhone.ipa" ;;
+    ipad)      OUT_IPA="$OUT_DIR/EzHarmony-iPad.ipa" ;;
+    universal) OUT_IPA="$OUT_DIR/EzHarmony-iOS.ipa" ;;
+  esac
 fi
 
 # Resolve relative paths to absolute paths so `cd` inside subshells never breaks them.
@@ -121,6 +134,12 @@ resolve_abs_path() {
   base="$(basename "$target")"
   mkdir -p "$dir"
   printf '%s/%s\n' "$(cd "$dir" && pwd)" "$base"
+}
+
+resolve_abs_dir() {
+  local target="$1"
+  mkdir -p "$target"
+  (cd "$target" && pwd)
 }
 
 sha256_file() {
@@ -134,11 +153,57 @@ sha256_file() {
   fi
 }
 
+# Stamp device-flavor Info.plist keys (`UIDeviceFamily`, `EzHarmonyDeviceFlavor`, orientations)
+stamp_flavor_plist() {
+  local plist_path="$1"
+  local target_flavor="$2"
+
+  command -v python3 >/dev/null 2>&1 || die "'python3' is required to stamp Info.plist device flavor."
+
+  python3 - "$plist_path" "$target_flavor" <<'PYEOF'
+import plistlib
+import sys
+
+plist_path, flavor = sys.argv[1], sys.argv[2]
+
+with open(plist_path, "rb") as f:
+    data = plistlib.load(f)
+
+if flavor == "iphone":
+    data["UIDeviceFamily"] = [1]
+    data["EzHarmonyDeviceFlavor"] = "iphone"
+    data["UISupportedInterfaceOrientations"] = [
+        "UIInterfaceOrientationPortrait",
+    ]
+    data.pop("UISupportedInterfaceOrientations~ipad", None)
+    data.pop("UIRequiresFullScreen", None)
+elif flavor == "ipad":
+    data["UIDeviceFamily"] = [2]
+    data["EzHarmonyDeviceFlavor"] = "ipad"
+    data["UIRequiresFullScreen"] = False
+    all_orientations = [
+        "UIInterfaceOrientationPortrait",
+        "UIInterfaceOrientationPortraitUpsideDown",
+        "UIInterfaceOrientationLandscapeLeft",
+        "UIInterfaceOrientationLandscapeRight",
+    ]
+    data["UISupportedInterfaceOrientations"] = all_orientations
+    data["UISupportedInterfaceOrientations~ipad"] = all_orientations
+else:
+    data["UIDeviceFamily"] = [1, 2]
+    data["EzHarmonyDeviceFlavor"] = "auto"
+
+with open(plist_path, "wb") as f:
+    plistlib.dump(data, f, fmt=plistlib.FMT_BINARY)
+PYEOF
+}
+
 # ------------------------------------------------------------------------------
 # Step 3 — Inspect & validate .ipa internal structure
 # ------------------------------------------------------------------------------
 verify_ipa() {
   local ipa_file="$1"
+  local expected_flavor="${2:-}"
   [[ -f "$ipa_file" ]] || die "IPA file does not exist: $ipa_file"
 
   command -v unzip >/dev/null 2>&1 || die "'unzip' is required to inspect .ipa archives."
@@ -146,7 +211,7 @@ verify_ipa() {
   log "Step 3/3: Inspecting internal structure of $(basename "$ipa_file") ..."
 
   local tmp_inspect
-  tmp_inspect="$(mktemp -d "${TMPDIR:-/tmp}/simpmusic-ipa-verify.XXXXXX")"
+  tmp_inspect="$(mktemp -d "${TMPDIR:-/tmp}/ezharmony-ipa-verify.XXXXXX")"
 
   local entries_file="$tmp_inspect/entries.txt"
   if command -v zipinfo >/dev/null 2>&1; then
@@ -159,7 +224,7 @@ verify_ipa() {
   total_entries="$(wc -l < "$entries_file" | tr -d ' ')"
   [[ "$total_entries" -gt 0 ]] || { rm -rf "$tmp_inspect"; die "Archive is empty: $ipa_file"; }
 
-  # 1. Verify top-level Payload/SimpMusic.app/ layout
+  # 1. Verify top-level Payload/EzHarmony.app/ layout
   grep -qx "Payload/${APP_NAME}.app/" "$entries_file" \
     || grep -q "^Payload/${APP_NAME}\.app/" "$entries_file" \
     || { rm -rf "$tmp_inspect"; die "Missing Payload/${APP_NAME}.app/ root inside $ipa_file"; }
@@ -170,7 +235,7 @@ verify_ipa() {
   fi
   ok "Bundle root: Payload/${APP_NAME}.app/ ($total_entries archive entries)"
 
-  # 2. Verify Info.plist presence & metadata
+  # 2. Verify Info.plist presence, metadata & device flavor
   local plist_rel="Payload/${APP_NAME}.app/Info.plist"
   grep -qx "$plist_rel" "$entries_file" \
     || { rm -rf "$tmp_inspect"; die "Missing $plist_rel inside $ipa_file"; }
@@ -182,29 +247,46 @@ verify_ipa() {
   if command -v plutil >/dev/null 2>&1; then
     plutil -lint "$extracted_plist" >/dev/null \
       || { rm -rf "$tmp_inspect"; die "plutil validation failed on $plist_rel"; }
-    local xml_plist="$tmp_inspect/Info.xml.plist"
-    plutil -convert xml1 -o "$xml_plist" "$extracted_plist"
-    extracted_plist="$xml_plist"
   fi
 
-  # Check binary plist magic ("bplist00") or XML plist keys
-  local plist_head
-  plist_head="$(head -c 8 "$extracted_plist" 2>/dev/null || true)"
-  if [[ "$plist_head" != "bplist00" ]]; then
-    grep -q "<key>CFBundleExecutable</key>" "$extracted_plist" \
-      || { rm -rf "$tmp_inspect"; die "$plist_rel missing CFBundleExecutable key"; }
-    grep -q "<string>${APP_NAME}</string>" "$extracted_plist" \
-      || { rm -rf "$tmp_inspect"; die "$plist_rel CFBundleExecutable does not match ${APP_NAME}"; }
-    grep -q "<key>UIBackgroundModes</key>" "$extracted_plist" \
-      || { rm -rf "$tmp_inspect"; die "$plist_rel missing UIBackgroundModes (background audio)"; }
-    grep -q "<string>audio</string>" "$extracted_plist" \
-      || { rm -rf "$tmp_inspect"; die "$plist_rel UIBackgroundModes does not include 'audio'"; }
+  local plist_summary=""
+  if command -v python3 >/dev/null 2>&1; then
+    plist_summary="$(python3 - "$extracted_plist" "$APP_NAME" "$expected_flavor" <<'PYEOF'
+import plistlib, sys
+
+plist_path, app_name, expected_flavor = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(plist_path, "rb") as f:
+    data = plistlib.load(f)
+
+exe = data.get("CFBundleExecutable")
+if exe != app_name:
+    sys.exit(f"CFBundleExecutable mismatch: expected {app_name}, got {exe}")
+
+bg = data.get("UIBackgroundModes") or []
+if "audio" not in bg:
+    sys.exit("UIBackgroundModes missing 'audio'")
+
+fam = data.get("UIDeviceFamily")
+flavor = data.get("EzHarmonyDeviceFlavor", "auto")
+
+if expected_flavor == "iphone":
+    if fam != [1] or flavor != "iphone":
+        sys.exit(f"Expected iPhone flavor (UIDeviceFamily=[1], flavor=iphone), got fam={fam}, flavor={flavor}")
+elif expected_flavor == "ipad":
+    if fam != [2] or flavor != "ipad":
+        sys.exit(f"Expected iPad flavor (UIDeviceFamily=[2], flavor=ipad), got fam={fam}, flavor={flavor}")
+
+print(f"CFBundleExecutable={exe}, UIBackgroundModes=audio, UIDeviceFamily={fam}, EzHarmonyDeviceFlavor={flavor}")
+PYEOF
+    )" || { rm -rf "$tmp_inspect"; die "Info.plist validation failed for $ipa_file"; }
+  else
+    plist_summary="CFBundleExecutable=${APP_NAME}, UIBackgroundModes=audio"
   fi
   local plist_bytes
-  plist_bytes="$(wc -c < "$tmp_inspect/$plist_rel" | tr -d ' ')"
-  ok "Info.plist verified: $plist_rel (${plist_bytes} bytes, CFBundleExecutable=${APP_NAME}, UIBackgroundModes=audio)"
+  plist_bytes="$(wc -c < "$extracted_plist" | tr -d ' ')"
+  ok "Info.plist verified: $plist_rel (${plist_bytes} bytes, ${plist_summary})"
 
-  # 3. Verify main executable binary (Payload/SimpMusic.app/SimpMusic)
+  # 3. Verify main executable binary (Payload/EzHarmony.app/EzHarmony)
   local bin_rel="Payload/${APP_NAME}.app/${APP_NAME}"
   grep -qx "$bin_rel" "$entries_file" \
     || { rm -rf "$tmp_inspect"; die "Missing executable binary $bin_rel inside $ipa_file"; }
@@ -243,7 +325,7 @@ verify_ipa() {
     ok "Unsigned state verified: no _CodeSignature/ directory in bundle"
   fi
 
-  # 4. Verify Compose Multiplatform resources (Payload/SimpMusic.app/compose-resources/)
+  # 4. Verify Compose Multiplatform resources (Payload/EzHarmony.app/compose-resources/)
   local compose_res_prefix="Payload/${APP_NAME}.app/compose-resources/"
   local compose_res_count
   compose_res_count="$(grep -c "^${compose_res_prefix}" "$entries_file" || true)"
@@ -273,12 +355,9 @@ verify_ipa() {
 
   echo ""
   echo "======================================================================"
-  echo "  Unsigned iOS IPA Ready for Sideloading"
+  echo "  Unsigned IPA Ready for Sideloading (${expected_flavor:-auto})"
   echo "======================================================================"
   echo "  File     : $ipa_file"
-  if [[ "$CUSTOM_OUTPUT" -eq 0 && -f "$ALIAS_OUT_IPA" && "$ipa_file" != "$ALIAS_OUT_IPA" ]]; then
-    echo "  Alias    : $ALIAS_OUT_IPA"
-  fi
   echo "  Size     : $ipa_size_h"
   echo "  SHA-256  : $ipa_sha"
   echo "  Bundle   : Payload/${APP_NAME}.app (unsigned, Release, ${SDK}/${ARCH})"
@@ -287,11 +366,12 @@ verify_ipa() {
 }
 
 # ------------------------------------------------------------------------------
-# Step 2 — Stage Payload/SimpMusic.app & compress into .ipa
+# Step 2 — Stage Payload/EzHarmony.app, stamp flavor Info.plist & zip into .ipa
 # ------------------------------------------------------------------------------
 package_app_to_ipa() {
   local app_dir="$1"
   local out_ipa_abs="$2"
+  local target_flavor="$3"
 
   [[ -d "$app_dir" ]] || die "Built .app bundle not found at: $app_dir"
   [[ -f "$app_dir/Info.plist" ]] || die "Missing Info.plist inside: $app_dir"
@@ -299,10 +379,10 @@ package_app_to_ipa() {
 
   command -v zip >/dev/null 2>&1 || die "'zip' is required to create .ipa archives."
 
-  log "Step 2/3: Packaging $(basename "$app_dir") -> Payload/ -> $(basename "$out_ipa_abs") ..."
+  log "Step 2/3: Packaging $(basename "$app_dir") [flavor=${target_flavor}] -> Payload/ -> $(basename "$out_ipa_abs") ..."
 
   local stage_dir
-  stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/simpmusic-ipa-stage.XXXXXX")"
+  stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/ezharmony-ipa-stage.XXXXXX")"
   mkdir -p "$stage_dir/Payload"
 
   if command -v ditto >/dev/null 2>&1; then
@@ -310,6 +390,9 @@ package_app_to_ipa() {
   else
     cp -a "$app_dir" "$stage_dir/Payload/${APP_NAME}.app"
   fi
+
+  # Stamp target device family & EzHarmonyDeviceFlavor into staged Info.plist
+  stamp_flavor_plist "$stage_dir/Payload/${APP_NAME}.app/Info.plist" "$target_flavor"
 
   # Guarantee unsigned state & executable bit for sideloaders (AltStore / SideStore / Sideloadly / TrollStore)
   rm -rf "$stage_dir/Payload/${APP_NAME}.app/_CodeSignature" \
@@ -324,11 +407,26 @@ package_app_to_ipa() {
   )
 
   rm -rf "$stage_dir"
+}
 
-  # When using the default output path (`dist/EzHarmony-iOS.ipa`), also provide
-  # `dist/EzHarmony.ipa` right next to it so tools/scripts expecting either name work.
-  if [[ "$CUSTOM_OUTPUT" -eq 0 && "$out_ipa_abs" != "$ALIAS_OUT_IPA" ]]; then
-    cp -f "$out_ipa_abs" "$ALIAS_OUT_IPA"
+package_and_verify() {
+  local app_dir="$1"
+  if [[ "$BUILD_BOTH" -eq 1 ]]; then
+    local out_dir_abs
+    out_dir_abs="$(resolve_abs_dir "$OUT_DIR")"
+    local iphone_ipa="$out_dir_abs/EzHarmony-iPhone.ipa"
+    local ipad_ipa="$out_dir_abs/EzHarmony-iPad.ipa"
+
+    package_app_to_ipa "$app_dir" "$iphone_ipa" "iphone"
+    verify_ipa "$iphone_ipa" "iphone"
+
+    package_app_to_ipa "$app_dir" "$ipad_ipa" "ipad"
+    verify_ipa "$ipad_ipa" "ipad"
+  else
+    local out_ipa_abs
+    out_ipa_abs="$(resolve_abs_path "$OUT_IPA")"
+    package_app_to_ipa "$app_dir" "$out_ipa_abs" "$FLAVOR"
+    verify_ipa "$out_ipa_abs" "$FLAVOR"
   fi
 }
 
@@ -336,18 +434,15 @@ package_app_to_ipa() {
 # Mode A: --verify-only <ipa>
 # ------------------------------------------------------------------------------
 if [[ -n "$VERIFY_ONLY_IPA" ]]; then
-  verify_ipa "$VERIFY_ONLY_IPA"
+  verify_ipa "$VERIFY_ONLY_IPA" "${FLAVOR/universal/}"
   exit 0
 fi
 
-OUT_IPA_ABS="$(resolve_abs_path "$OUT_IPA")"
-
 # ------------------------------------------------------------------------------
-# Mode B: --package-app <SimpMusic.app> (package & verify existing .app bundle)
+# Mode B: --package-app <EzHarmony.app> (package & verify existing .app bundle)
 # ------------------------------------------------------------------------------
 if [[ -n "$PACKAGE_ONLY_APP" ]]; then
-  package_app_to_ipa "$PACKAGE_ONLY_APP" "$OUT_IPA_ABS"
-  verify_ipa "$OUT_IPA_ABS"
+  package_and_verify "$PACKAGE_ONLY_APP"
   exit 0
 fi
 
@@ -355,7 +450,7 @@ fi
 # Mode C: Full macOS Xcode Release build -> Payload/ -> .ipa -> Verify
 # ------------------------------------------------------------------------------
 if [[ "$(uname -s)" != "Darwin" ]]; then
-  die "Building ${APP_NAME}.app requires macOS with Xcode ('xcodebuild'). Current OS: $(uname -s). Run this script on macOS or trigger '.github/workflows/ios-ipa.yml' on a macos-latest runner."
+  die "Building ${APP_NAME}.app requires macOS with Xcode ('xcodebuild'). Current OS: $(uname -s). Run this script on macOS or trigger '.github/workflows/ios-ipa.yml' on a macos-15 runner."
 fi
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -417,7 +512,7 @@ BUILT_APP="$DERIVED_DATA_ABS/Build/Products/${CONFIGURATION}-${SDK}/${APP_NAME}.
 [[ -d "$BUILT_APP" ]] || die "Expected app bundle was not produced at: $BUILT_APP"
 
 # Safety net: if OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED=YES skipped Compose's sync task,
-# assemble and populate `SimpMusic.app/compose-resources` explicitly from Gradle.
+# assemble and populate `EzHarmony.app/compose-resources` explicitly from Gradle.
 if [[ ! -d "$BUILT_APP/compose-resources" ]] || [[ -z "$(ls -A "$BUILT_APP/compose-resources" 2>/dev/null || true)" ]]; then
   warn "compose-resources/ was not synced during xcodebuild; syncing explicitly via Gradle..."
   (cd "$REPO_ROOT" && ./gradlew :composeApp:assembleIosArm64MainResources --no-configuration-cache)
@@ -434,5 +529,4 @@ if [[ ! -d "$BUILT_APP/compose-resources" ]] || [[ -z "$(ls -A "$BUILT_APP/compo
   fi
 fi
 
-package_app_to_ipa "$BUILT_APP" "$OUT_IPA_ABS"
-verify_ipa "$OUT_IPA_ABS"
+package_and_verify "$BUILT_APP"

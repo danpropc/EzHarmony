@@ -87,13 +87,16 @@ import com.maxrave.simpmusic.ui.component.ValueSlider
 import com.maxrave.simpmusic.ui.component.heartBurst
 import com.maxrave.simpmusic.ui.component.rememberHeartBurstState
 import com.maxrave.simpmusic.ui.component.rememberHolderPainter
+import com.maxrave.simpmusic.ui.icon.Airplay
 import com.maxrave.simpmusic.ui.icon.ArrowBackIosNew
 import com.maxrave.simpmusic.ui.icon.CommentOutline
 import com.maxrave.simpmusic.ui.icon.FastForward
 import com.maxrave.simpmusic.ui.icon.FastRewind
+import com.maxrave.simpmusic.ui.icon.FormatListBulleted
 import com.maxrave.simpmusic.ui.icon.Groups
 import com.maxrave.simpmusic.ui.icon.Headphones
 import com.maxrave.simpmusic.ui.icon.Lyrics
+import com.maxrave.simpmusic.ui.icon.MoreHoriz
 import com.maxrave.simpmusic.ui.icon.MoreVert
 import com.maxrave.simpmusic.ui.icon.Pause
 import com.maxrave.simpmusic.ui.icon.PlayArrow
@@ -345,12 +348,13 @@ internal fun AppleMusicHeaderActions(
     actions: NowPlayingContentActions,
     modifier: Modifier = Modifier,
 ) {
+    val isIos = getPlatform() == Platform.iOS
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isIos) 16.dp else 12.dp),
     ) {
-        if (state.isUserLoggedIn) {
+        if (state.isUserLoggedIn && !isIos) {
             // 40dp target around a 22dp glyph: a bare 22dp clickable is under half the Material
             // minimum, on the row that gets tapped most.
             Box(
@@ -389,7 +393,10 @@ internal fun AppleMusicHeaderActions(
                 )
             }
         }
-        AppleMusicGlyphButton(icon = SimpIcons.MoreVert, onClick = { actions.onShowMoreSheet() })
+        AppleMusicGlyphButton(
+            icon = if (isIos) SimpIcons.MoreHoriz else SimpIcons.MoreVert,
+            onClick = { actions.onShowMoreSheet() },
+        )
     }
 }
 
@@ -406,9 +413,11 @@ internal fun AppleMusicCompactHeader(
     // A back button ahead of the artwork; only the SoundCloud style passes one, to leave its
     // borrowed Lyrics page for its card.
     onBack: (() -> Unit)? = null,
+    onArtworkClick: (() -> Unit)? = null,
 ) {
+    val isIos = getPlatform() == Platform.iOS
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = if (isIos) 24.dp else 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -428,7 +437,17 @@ internal fun AppleMusicCompactHeader(
             placeholder = rememberHolderPainter(),
             error = rememberHolderPainter(),
             contentDescription = null,
-            modifier = Modifier.size(55.dp).clip(ArtworkShape),
+            modifier =
+                Modifier
+                    .size(54.dp)
+                    .clip(if (isIos) RoundedCornerShape(8.dp) else ArtworkShape)
+                    .then(
+                        if (onArtworkClick != null) {
+                            Modifier.clickable(onClick = onArtworkClick)
+                        } else {
+                            Modifier
+                        },
+                    ),
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -458,14 +477,14 @@ internal fun AppleMusicCompactHeader(
         Spacer(modifier = Modifier.width(12.dp))
         if (onBack != null) {
             // The SoundCloud style keeps like and add-to-liked on its card, so only more stays here.
-            AppleMusicGlyphButton(icon = SimpIcons.MoreVert, onClick = { actions.onShowMoreSheet() })
+            AppleMusicGlyphButton(icon = if (isIos) SimpIcons.MoreHoriz else SimpIcons.MoreVert, onClick = { actions.onShowMoreSheet() })
         } else {
             AppleMusicHeaderActions(state = state, actions = actions)
         }
     }
 }
 
-/** 8.4dp track shared by the progress bar and the volume row — same visual language, only the color and callbacks differ. */
+/** Capsule track shared by the progress bar and the volume row — same visual language, only the color and callbacks differ. */
 @Composable
 internal fun AppleMusicThinSlider(
     value: Float,
@@ -473,16 +492,16 @@ internal fun AppleMusicThinSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
+    restingHeight: Dp = if (getPlatform() == Platform.iOS) 6.dp else 8.4.dp,
+    expandedHeight: Dp = if (getPlatform() == Platform.iOS) 11.dp else 16.8.dp,
 ) {
     // The slider's "phồng" is a track that thickens while touched/dragged — same spring feel as
     // the button inflate, expressed the way a bar can.
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val dragged by interactionSource.collectIsDraggedAsState()
-    // 20% thicker than the original 7dp/14dp at the owner's request, so the bar is easier to hit.
-    // The swollen height still fits the 18dp shells both callers wrap it in.
     val trackHeight by animateDpAsState(
-        targetValue = if (pressed || dragged) 16.8.dp else 8.4.dp,
+        targetValue = if (pressed || dragged) expandedHeight else restingHeight,
         animationSpec = spring(dampingRatio = 0.5f, stiffness = 300f),
         label = "appleMusicSliderInflate",
     )
@@ -535,6 +554,7 @@ internal fun AppleMusicTimesRow(
     state: NowPlayingContentState,
     typography: AppleMusicTypography,
     modifier: Modifier = Modifier,
+    showQualityBadge: Boolean = true,
 ) {
     // `total` stays -1 until the player reports a duration, and SimpleMediaState.Ready carries
     // ONLY the duration — never a position. After a queue restore nothing is playing, and the
@@ -554,6 +574,7 @@ internal fun AppleMusicTimesRow(
     // must never show that at the end of a track whose length IS known. An UNKNOWN length is
     // exactly what that string is for, so null deliberately takes the negative path below.
     val remainingMs = knownTotal?.let { (it - elapsedMs).coerceAtLeast(0L) }
+    val isIos = getPlatform() == Platform.iOS
     // A Box, not a three-way weighted Row: the quality line ("154 kbps · 48 kHz") is far wider than
     // the codec pill it replaced, and a third of the row wrapped it onto two lines. Pinned to the
     // row's own centre it has everything between the two times, and a minute rolling over on
@@ -603,7 +624,7 @@ internal fun AppleMusicTimesRow(
                     ),
                 label = "appleMusicSweepHead",
             )
-            val quality = state.audioQualityLabel
+            val quality = if (showQualityBadge) state.audioQualityLabel else null
             val crossfadeLabelAlpha by animateFloatAsState(
                 targetValue = if (state.timelineState.isCrossfading) 1f else 0f,
                 label = "appleMusicCrossfadeLabelAlpha",
@@ -637,21 +658,32 @@ internal fun AppleMusicTimesRow(
                     textAlign = TextAlign.Center,
                 )
             }
-            // The quality line: a small headphones glyph ahead of the stream's own figures,
-            // bare on the page and dimmer than the times either side of it. The figures change
-            // with the track and so crossfade in with it rather than snapping.
+            // The quality line: a small headphones glyph ahead of the stream's own figures.
+            // On iOS/iPadOS it renders inside Apple Music's subtle translucent Lossless-style pill.
             Crossfade(
                 targetState = quality,
                 animationSpec = tween(300),
                 label = "appleMusicQualityLabel",
                 modifier = Modifier.alpha(qualityLabelAlpha),
             ) { label ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val pillModifier =
+                    if (isIos && !label.isNullOrBlank()) {
+                        Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    } else {
+                        Modifier
+                    }
+                Row(
+                    modifier = pillModifier,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(
                         imageVector = SimpIcons.Headphones,
                         contentDescription = null,
-                        tint = AppleMusicQualityLabel,
-                        modifier = Modifier.size(13.dp),
+                        tint = if (isIos) Color.White.copy(alpha = 0.72f) else AppleMusicQualityLabel,
+                        modifier = Modifier.size(12.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     // orEmpty(), not label!!: the null check drives the alpha above rather than
@@ -659,7 +691,10 @@ internal fun AppleMusicTimesRow(
                     // its height.
                     Text(
                         text = label.orEmpty(),
-                        style = typography.times.copy(color = AppleMusicQualityLabel),
+                        style =
+                            typography.times.copy(
+                                color = if (isIos) Color.White.copy(alpha = 0.72f) else AppleMusicQualityLabel,
+                            ),
                         maxLines = 1,
                     )
                 }
@@ -841,6 +876,42 @@ internal fun AppleMusicActionRow(
     onOpenComments: () -> Unit,
     modifier: Modifier = Modifier,
 ) = LeftToRight {
+    if (getPlatform() == Platform.iOS) {
+        // Pure Apple Music iOS 3-icon dock: Lyrics (left) · AirPlay (center) · Queue (right)
+        Row(
+            modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppleMusicDockButton(
+                icon = SimpIcons.Lyrics,
+                active = viewState == AppleMusicView.LYRICS,
+                activeColor = Color.White.copy(alpha = 0.72f),
+                activeContentColor = Color(0xFF1C1C1E),
+                enabled = lyricsAvailable,
+                onClick = {
+                    onSelectView(if (viewState == AppleMusicView.LYRICS) AppleMusicView.MAIN else AppleMusicView.LYRICS)
+                },
+            )
+            AppleMusicDockButton(
+                icon = SimpIcons.Airplay,
+                active = false,
+                activeColor = Color.White.copy(alpha = 0.72f),
+                activeContentColor = Color(0xFF1C1C1E),
+                onClick = onOpenOutput,
+            )
+            AppleMusicDockButton(
+                icon = SimpIcons.FormatListBulleted,
+                active = viewState == AppleMusicView.QUEUE,
+                activeColor = Color.White.copy(alpha = 0.72f),
+                activeContentColor = Color(0xFF1C1C1E),
+                onClick = {
+                    onSelectView(if (viewState == AppleMusicView.QUEUE) AppleMusicView.MAIN else AppleMusicView.QUEUE)
+                },
+            )
+        }
+        return@LeftToRight
+    }
     // Straight off the repository, like ListenTogetherIconButton: one boolean off a StateFlow is all
     // the capsule needs, and a ViewModel for it would be built every time the player opens.
     val listenTogether = koinInject<ListenTogetherRepository>()
@@ -989,6 +1060,7 @@ internal fun ColumnScope.AppleMusicPlaybackControls(
     actions: NowPlayingContentActions,
     typography: AppleMusicTypography,
     showShuffleAndRepeat: Boolean = false,
+    showQualityBadge: Boolean = true,
 ) = LeftToRight {
     // Fixed 18dp shell: the track swells on touch, but inside a CONSTANT footprint —
     // otherwise the growing slider re-measures this whole column and the artwork above
@@ -1002,8 +1074,13 @@ internal fun ColumnScope.AppleMusicPlaybackControls(
             modifier = Modifier.fillMaxWidth(),
         )
     }
-    AppleMusicTimesRow(state = state, typography = typography, modifier = Modifier.padding(top = 8.dp))
-    Spacer(modifier = Modifier.height(22.dp))
+    AppleMusicTimesRow(
+        state = state,
+        typography = typography,
+        modifier = Modifier.padding(top = 6.dp),
+        showQualityBadge = showQualityBadge,
+    )
+    Spacer(modifier = Modifier.height(20.dp))
     AppleMusicTransportRow(
         controllerState = state.controllerState,
         onUIEvent = actions.onUIEvent,
@@ -1034,15 +1111,25 @@ internal fun AppleMusicBottomCluster(
     onOpenOutput: () -> Unit,
     modifier: Modifier = Modifier,
     topPadding: Dp = 8.dp,
+    horizontalPadding: Dp = if (getPlatform() == Platform.iOS) 24.dp else 20.dp,
+    showShuffleAndRepeat: Boolean = false,
+    showQualityBadge: Boolean = true,
+    showOutputCaption: Boolean = getPlatform() != Platform.iOS,
 ) {
     val localDensity = LocalDensity.current
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = topPadding)) {
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPadding).padding(top = topPadding)) {
         if (getPlatform() != Platform.Desktop) {
-            AppleMusicPlaybackControls(state = state, actions = actions, typography = typography)
+            AppleMusicPlaybackControls(
+                state = state,
+                actions = actions,
+                typography = typography,
+                showShuffleAndRepeat = showShuffleAndRepeat,
+                showQualityBadge = showQualityBadge,
+            )
             Spacer(modifier = Modifier.height(18.dp))
             deviceVolumeController?.let { controller ->
                 AppleMusicVolumeRow(controller = controller)
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
             }
         } else {
             Spacer(modifier = Modifier.height(16.dp))
@@ -1057,39 +1144,41 @@ internal fun AppleMusicBottomCluster(
             onOpenListenTogether = actions.onOpenListenTogether,
             onOpenComments = actions.onShowComments,
         )
-        Spacer(modifier = Modifier.height(14.dp))
-        // Crossfaded, since it changes on its own — a headset connecting renames the line under the
-        // user's thumb. Tappable: it names the output, so it opens the output sheet.
-        Crossfade(
-            targetState = outputName.orEmpty(),
-            animationSpec = tween(300),
-            label = "appleMusicOutputCaption",
-            modifier = Modifier.fillMaxWidth(),
-        ) { name ->
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = name,
-                    style = typography.footer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth(0.65f)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onOpenOutput,
-                            ),
-                )
+        if (showOutputCaption) {
+            Spacer(modifier = Modifier.height(14.dp))
+            // Crossfaded, since it changes on its own — a headset connecting renames the line under the
+            // user's thumb. Tappable: it names the output, so it opens the output sheet.
+            Crossfade(
+                targetState = outputName.orEmpty(),
+                animationSpec = tween(300),
+                label = "appleMusicOutputCaption",
+                modifier = Modifier.fillMaxWidth(),
+            ) { name ->
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = name,
+                        style = typography.footer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(0.65f)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onOpenOutput,
+                                ),
+                    )
+                }
             }
         }
         Spacer(
             modifier =
                 Modifier.height(
-                    // Room under the caption, above the gesture bar — the owner asked for the whole
-                    // block to sit higher than the bare inset put it.
-                    with(localDensity) { WindowInsets.systemBars.getBottom(localDensity).toDp() } + 36.dp,
+                    // Room under the dock, above the home indicator / gesture bar.
+                    with(localDensity) { WindowInsets.systemBars.getBottom(localDensity).toDp() } +
+                        if (getPlatform() == Platform.iOS) 16.dp else 36.dp,
                 ),
         )
     }

@@ -208,7 +208,7 @@ jobs:
             gh release create "$RELEASE_TAG" \
               --prerelease \
               --title "EzHarmony ${RELEASE_TAG} (Auto-synced from ${UPSTREAM_TAG})" \
-              --notes "Tự động đồng bộ từ bản phát hành **${UPSTREAM_TAG}** với giao diện & bộ trích xuất iOS EzHarmony (danpropc). File \`EzHarmony-iOS.ipa\` đang được tự động build và đính kèm."
+              --notes "Tự động đồng bộ từ bản phát hành **${UPSTREAM_TAG}** với giao diện Apple Music riêng cho iPhone & iPad của EzHarmony (danpropc). Hai file \`EzHarmony-iPhone.ipa\` và \`EzHarmony-iPad.ipa\` đang được tự động build và đính kèm."
 
             echo "synced=true" >> "$GITHUB_OUTPUT"
             echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
@@ -224,7 +224,7 @@ jobs:
           fi
 
   build-synced-ipa:
-    name: Build & Attach EzHarmony-iOS.ipa (macos-15)
+    name: Build & Attach EzHarmony iPhone & iPad IPAs (macos-15)
     needs: sync
     if: needs.sync.outputs.synced == 'true'
     runs-on: macos-15
@@ -279,19 +279,26 @@ jobs:
             --no-configuration-cache
           ./gradlew --stop
 
-      - name: Build, package & verify unsigned EzHarmony-iOS.ipa
-        run: ./scripts/build-ios-ipa.sh dist/EzHarmony-iOS.ipa
+      - name: Build, package & verify EzHarmony-iPhone.ipa and EzHarmony-iPad.ipa
+        run: ./scripts/build-ios-ipa.sh --both --output-dir dist
 
-      - name: Upload Unsigned IPA Artifact
+      - name: Upload Unsigned iPhone IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EzHarmony-iOS-ipa-${{ needs.sync.outputs.release_tag }}
-          path: dist/EzHarmony-iOS.ipa
+          name: EzHarmony-iPhone-ipa-${{ needs.sync.outputs.release_tag }}
+          path: dist/EzHarmony-iPhone.ipa
           if-no-files-found: error
 
-      - name: Attach EzHarmony-iOS.ipa to Auto-Synced Release
+      - name: Upload Unsigned iPad IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EzHarmony-iPad-ipa-${{ needs.sync.outputs.release_tag }}
+          path: dist/EzHarmony-iPad.ipa
+          if-no-files-found: error
+
+      - name: Attach iPhone & iPad IPAs to Auto-Synced Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.sync.outputs.release_tag }}
         run: |
-          gh release upload "$RELEASE_TAG" dist/EzHarmony-iOS.ipa --clobber
+          gh release upload "$RELEASE_TAG" dist/EzHarmony-iPhone.ipa dist/EzHarmony-iPad.ipa --clobber
