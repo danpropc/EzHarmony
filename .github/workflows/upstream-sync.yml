@@ -224,10 +224,10 @@ jobs:
           fi
 
   build-synced-ipa:
-    name: Build & Attach EzHarmony iPhone & iPad IPAs (macos-15)
+    name: Build & Attach EzHarmony iPhone & iPad IPAs (macos-15-intel)
     needs: sync
     if: needs.sync.outputs.synced == 'true'
-    runs-on: macos-15
+    runs-on: macos-15-intel
     defaults:
       run:
         shell: bash
@@ -247,9 +247,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: konan-macos-arm64-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: |
-            konan-macos-arm64-
+            konan-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Configure local.properties & Gradle environment
         env:
