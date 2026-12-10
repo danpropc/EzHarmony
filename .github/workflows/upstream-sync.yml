@@ -108,6 +108,7 @@ jobs:
               "scripts"
               ".github"
               "handoff.md"
+              "README.md"
               "composeApp/src/commonMain/composeResources/drawable/app_icon.png"
               "composeApp/src/commonMain/composeResources/drawable/circle_app_icon.png"
               "composeApp/src/iosMain"
