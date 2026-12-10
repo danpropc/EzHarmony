@@ -2,6 +2,22 @@ name: Build Unsigned iOS IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS runner label to use'
+        required: false
+        type: choice
+        default: 'macos-15-intel'
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-14
+          - macos-26
+      release_tag:
+        description: 'Optional GitHub Release tag to attach IPAs to (e.g. v2.7.0-ezharmony.3)'
+        required: false
+        type: string
+        default: ''
   push:
     branches:
       - 'main'
@@ -31,13 +47,13 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-ipa-${{ github.ref }}
+  group: ios-ipa-${{ github.ref }}-${{ inputs.runner || 'default' }}
   cancel-in-progress: true
 
 jobs:
   build-ios-ipa:
-    name: Build unsigned EzHarmony iPhone & iPad IPAs (macos-15)
-    runs-on: macos-15
+    name: Build unsigned EzHarmony iPhone & iPad IPAs (${{ inputs.runner || 'macos-15-intel' }})
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     defaults:
       run:
         shell: bash
@@ -57,9 +73,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: |
-            konan-${{ runner.os }}-
+            konan-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Configure local.properties & Gradle environment
         env:
@@ -113,106 +129,17 @@ jobs:
           path: dist/EzHarmony-iPad.ipa
           if-no-files-found: error
 
-      - name: Attach iPhone & iPad IPAs to GitHub Release (on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Attach iPhone & iPad IPAs to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.release_tag }}
         run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/EzHarmony-iPhone.ipa dist/EzHarmony-iPad.ipa --clobber
+          if [[ -n "$INPUT_TAG" ]]; then
+            TAG="$INPUT_TAG"
           else
-            gh release create "$TAG" dist/EzHarmony-iPhone.ipa dist/EzHarmony-iPad.ipa \
-              --title "EzHarmony $TAG (iPhone & iPad Unsigned IPAs)" \
-              --prerelease \
-              --generate-notes
+            TAG="${GITHUB_REF#refs/tags/}"
           fi
-
-  build-ios-ipa-fallback:
-    name: Fallback Build EzHarmony iPhone & iPad IPAs (macos-14)
-    needs: build-ios-ipa
-    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.build-ios-ipa.result == 'cancelled' || needs.build-ios-ipa.result == 'failure')
-    runs-on: macos-14
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          submodules: 'recursive'
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          java-version: 21
-          distribution: 'microsoft'
-          cache: 'gradle'
-
-      - name: Cache Kotlin/Native toolchain (~/.konan)
-        uses: actions/cache@v4
-        with:
-          path: ~/.konan
-          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            konan-${{ runner.os }}-
-
-      - name: Configure local.properties & Gradle environment
-        env:
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
-          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
-        run: |
-          : > ./local.properties
-          if [[ -n "${ANDROID_HOME:-}" && -d "${ANDROID_HOME}" ]]; then
-            echo "sdk.dir=${ANDROID_HOME}" >> ./local.properties
-          elif [[ -d "$HOME/Library/Android/sdk" ]]; then
-            echo "sdk.dir=$HOME/Library/Android/sdk" >> ./local.properties
-          fi
-          echo "SENTRY_DSN=${SENTRY_DSN}" >> ./local.properties
-          echo "SENTRY_AUTH_TOKEN=${SENTRY_AUTH_TOKEN}" >> ./local.properties
-          echo "LASTFM_API_KEY=${LASTFM_API_KEY}" >> ./local.properties
-          echo "LASTFM_SECRET=${LASTFM_SECRET}" >> ./local.properties
-          echo "DISCORD_CLIENT_ID=${DISCORD_CLIENT_ID}" >> ./local.properties
-          if [[ -n "${JAVA_HOME:-}" ]]; then
-            echo "" >> ./gradle.properties
-            echo "org.gradle.java.home=${JAVA_HOME}" >> ./gradle.properties
-          fi
-
-      - name: Generate aboutLibraries.json
-        run: ./gradlew exportLibraryDefinitions --no-configuration-cache
-
-      - name: Pre-compile Kotlin/Native Release Framework & Compose Resources
-        run: |
-          ./gradlew \
-            :composeApp:linkReleaseFrameworkIosArm64 \
-            :composeApp:assembleIosArm64MainResources \
-            --no-configuration-cache
-          ./gradlew --stop
-
-      - name: Build, package & verify EzHarmony-iPhone.ipa and EzHarmony-iPad.ipa
-        run: ./scripts/build-ios-ipa.sh --both --output-dir dist
-
-      - name: Upload Unsigned iPhone IPA Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: EzHarmony-iPhone-ipa
-          path: dist/EzHarmony-iPhone.ipa
-          if-no-files-found: error
-
-      - name: Upload Unsigned iPad IPA Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: EzHarmony-iPad-ipa
-          path: dist/EzHarmony-iPad.ipa
-          if-no-files-found: error
-
-      - name: Attach iPhone & iPad IPAs to GitHub Release (on tag push)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${GITHUB_REF#refs/tags/}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/EzHarmony-iPhone.ipa dist/EzHarmony-iPad.ipa --clobber
           else
